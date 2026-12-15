@@ -1,0 +1,425 @@
+// Interface du dock : icônes, effet loupe, menus.
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const RADIUS = 22; // doit suivre --radius dans style.css
+const GAP = 8; // --gap
+const PAD = 9; // --pad
+const SEPARATOR_WIDTH = 5; // 1px + 2 × 2px de marge
+
+const $panel = document.getElementById("panel");
+const $items = document.getElementById("items");
+const $menu = document.getElementById("menu");
+
+let config = null;
+let windows = []; // [{ hwnd, title, exe }], de la plus haute à la plus basse
+let foreground = 0;
+let items = [];
+let signature = "";
+let hovering = false;
+let menuOpen = false;
+let dragging = null;
+
+const names = new Map(); // exe -> nom lisible (null = en cours)
+const icons = new Map(); // chemin -> data URL
+
+const FALLBACK_ICON =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="6" y="6" width="52" height="52" rx="14" fill="#8a8f98"/><rect x="18" y="18" width="28" height="28" rx="6" fill="#d7dbe0"/></svg>'
+  );
+
+const norm = (p) => p.toLowerCase();
+const iconSize = () => config.icon_size;
+
+// ---------- Données ----------
+
+function buildItems() {
+  const byExe = new Map();
+  for (const w of windows) {
+    if (!byExe.has(w.exe)) byExe.set(w.exe, []);
+    byExe.get(w.exe).push(w);
+  }
+  const list = config.pinned.map((p) => ({
+    key: norm(p.path),
+    name: p.name,
+    path: p.path,
+    args: p.args || "",
+    pinned: true,
+    wins: byExe.get(norm(p.path)) || [],
+  }));
+  const pinnedKeys = new Set(list.map((i) => i.key));
+  for (const [exe, wins] of byExe) {
+    if (pinnedKeys.has(exe)) continue;
+    list.push({ key: exe, name: appName(exe, wins[0].title), path: exe, args: "", pinned: false, wins });
+  }
+  return list;
+}
+
+function appName(exe, fallback) {
+  if (!names.has(exe)) {
+    names.set(exe, null);
+    invoke("app_name", { path: exe })
+      .then((n) => {
+        names.set(exe, n || fallback);
+        render();
+      })
+      .catch(() => names.set(exe, fallback));
+  }
+  return names.get(exe) || fallback;
+}
+
+async function refresh() {
+  try {
+    [windows, foreground] = await Promise.all([invoke("list_windows"), invoke("get_foreground")]);
+  } catch (e) {
+    console.error(e);
+  }
+  render();
+}
+
+async function saveConfig() {
+  await invoke("save_config", { config });
+  signature = "";
+  render();
+}
+
+const itemByKey = (key) => items.find((i) => i.key === key);
+
+// ---------- Affichage ----------
+
+function render() {
+  if (!config) return;
+  items = buildItems();
+  const sig = items.map((i) => (i.pinned ? "p:" : "r:") + i.key).join("|");
+  if (sig !== signature && !dragging) {
+    signature = sig;
+    rebuild();
+  }
+  for (const el of $items.querySelectorAll(".item")) {
+    const it = itemByKey(el.dataset.key);
+    if (!it) continue;
+    el.classList.toggle("running", it.wins.length > 0);
+    el.classList.toggle("focused", it.wins.some((w) => w.hwnd === foreground));
+    el.querySelector(".label").textContent = it.name;
+  }
+  reportLayout();
+}
+
+function loadIcon(path, img) {
+  if (icons.has(path)) {
+    img.src = icons.get(path);
+    return;
+  }
+  img.src = FALLBACK_ICON;
+  invoke("get_icon", { path })
+    .then((url) => {
+      icons.set(path, url);
+      img.src = url;
+    })
+    .catch(() => {});
+}
+
+function rebuild() {
+  $items.replaceChildren();
+  let separated = false;
+  items.forEach((it, idx) => {
+    if (!it.pinned && !separated) {
+      separated = true;
+      if (idx > 0) {
+        const sep = document.createElement("div");
+        sep.className = "separator";
+        $items.append(sep);
+      }
+    }
+    const el = document.createElement("div");
+    el.className = "item";
+    el.dataset.key = it.key;
+    const img = document.createElement("img");
+    img.draggable = false;
+    loadIcon(it.path, img);
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const label = document.createElement("span");
+    label.className = "label";
+    label.textContent = it.name;
+    el.append(img, dot, label);
+
+    el.addEventListener("click", () => onItemClick(el));
+    el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openItemMenu(el);
+    });
+    if (it.pinned) setupDrag(el);
+    $items.append(el);
+  });
+}
+
+// ---------- Actions ----------
+
+async function onItemClick(el) {
+  const it = itemByKey(el.dataset.key);
+  if (!it) return;
+  if (it.wins.length) {
+    await invoke("activate_app", { hwnds: it.wins.map((w) => w.hwnd) });
+  } else {
+    el.classList.add("launching");
+    setTimeout(() => el.classList.remove("launching"), 1800);
+    await invoke("launch", { path: it.path, args: it.args }).catch(console.error);
+  }
+  setTimeout(refresh, 250);
+}
+
+function pin(it) {
+  config.pinned.push({ name: it.name, path: it.path, args: it.args });
+  saveConfig();
+}
+
+function unpin(it) {
+  config.pinned = config.pinned.filter((p) => norm(p.path) !== it.key);
+  saveConfig();
+}
+
+// ---------- Glisser pour réordonner les apps épinglées ----------
+
+function setupDrag(el) {
+  el.draggable = true;
+  el.addEventListener("dragstart", (e) => {
+    dragging = el;
+    unmagnify();
+    e.dataTransfer.effectAllowed = "move";
+    setTimeout(() => el.classList.add("dragging"), 0);
+  });
+  el.addEventListener("dragover", (e) => {
+    if (!dragging || dragging === el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    const before = e.clientX < r.left + r.width / 2;
+    $items.insertBefore(dragging, before ? el : el.nextSibling);
+  });
+  el.addEventListener("dragend", () => {
+    el.classList.remove("dragging");
+    dragging = null;
+    const order = [...$items.querySelectorAll(".item")].map((n) => n.dataset.key);
+    config.pinned.sort((a, b) => order.indexOf(norm(a.path)) - order.indexOf(norm(b.path)));
+    saveConfig();
+  });
+}
+
+// ---------- Effet loupe ----------
+
+function magnify(clientX) {
+  const s = iconSize();
+  const children = [...$items.children];
+  let x = 0;
+  const centers = children.map((c) => {
+    const w = c.classList.contains("separator") ? SEPARATOR_WIDTH : s;
+    const center = x + w / 2;
+    x += w + GAP;
+    return center;
+  });
+  const baseWidth = x - GAP + PAD * 2;
+  const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD);
+  const range = s * 2.6;
+  const max = config.magnification;
+  children.forEach((c, i) => {
+    if (c.classList.contains("separator")) return;
+    const d = Math.abs(rel - centers[i]) / range;
+    const k = d < 1 ? (Math.cos(d * Math.PI) + 1) / 2 : 0;
+    const size = s * (1 + (max - 1) * k);
+    c.style.width = c.style.height = size + "px";
+  });
+  reportLayout();
+}
+
+function unmagnify() {
+  hovering = false;
+  $panel.classList.add("settle");
+  for (const c of $items.querySelectorAll(".item")) c.style.width = c.style.height = "";
+  // Le panneau rétrécit en douceur : le verre le suit pendant l'animation.
+  const end = performance.now() + 260;
+  const follow = () => {
+    reportLayout();
+    if (performance.now() < end) requestAnimationFrame(follow);
+  };
+  requestAnimationFrame(follow);
+}
+
+function hoverZone() {
+  const r = $panel.getBoundingClientRect();
+  const extra = iconSize() * (config.magnification - 1) + 6;
+  return { left: r.left, right: r.right, top: r.top - extra, bottom: r.bottom };
+}
+
+document.addEventListener("mousemove", (e) => {
+  if (!config || menuOpen || dragging) return;
+  const z = hoverZone();
+  const inside = e.clientX >= z.left && e.clientX <= z.right && e.clientY >= z.top && e.clientY <= z.bottom;
+  if (inside) {
+    if (!hovering) {
+      hovering = true;
+      $panel.classList.remove("settle");
+    }
+    magnify(e.clientX);
+  } else if (hovering) {
+    unmagnify();
+  }
+});
+
+listen("pointer-left", () => {
+  if (hovering) unmagnify();
+  if (menuOpen) closeMenu();
+});
+
+// ---------- Position du verre et zone cliquable ----------
+
+let layoutQueued = false;
+let lastPanel = "";
+let lastHit = "";
+
+function reportLayout() {
+  if (layoutQueued || !config) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => {
+    layoutQueued = false;
+    const r = $panel.getBoundingClientRect();
+    const panel = { x: r.left, y: r.top, width: r.width, height: r.height };
+    const pk = JSON.stringify(panel);
+    if (pk !== lastPanel) {
+      lastPanel = pk;
+      invoke("set_panel_rect", { rect: panel, radius: RADIUS }).catch(console.error);
+    }
+
+    const z = hoverZone();
+    let left = z.left;
+    let top = hovering ? z.top : r.top;
+    let right = z.right;
+    const bottom = z.bottom;
+    if (menuOpen) {
+      const m = $menu.getBoundingClientRect();
+      left = Math.min(left, m.left);
+      right = Math.max(right, m.right);
+      top = Math.min(top, m.top);
+    }
+    const hit = { x: left, y: top, width: right - left, height: bottom - top };
+    const hk = JSON.stringify(hit);
+    if (hk !== lastHit) {
+      lastHit = hk;
+      invoke("set_hit_rect", { rect: hit }).catch(console.error);
+    }
+  });
+}
+
+// ---------- Menus ----------
+
+function openMenu(entries, anchorX) {
+  $menu.replaceChildren();
+  for (const e of entries) {
+    if (e === "-") {
+      $menu.append(document.createElement("hr"));
+    } else if (e.title) {
+      const t = document.createElement("div");
+      t.className = "title";
+      t.textContent = e.title;
+      $menu.append(t);
+    } else {
+      const b = document.createElement("button");
+      b.textContent = e.label;
+      if (e.danger) b.className = "danger";
+      b.addEventListener("click", () => {
+        closeMenu();
+        e.action();
+      });
+      $menu.append(b);
+    }
+  }
+  unmagnify();
+  menuOpen = true;
+  document.body.classList.add("menu-open");
+  $menu.hidden = false;
+  const m = $menu.getBoundingClientRect();
+  const p = $panel.getBoundingClientRect();
+  const left = Math.max(8, Math.min(anchorX - m.width / 2, window.innerWidth - m.width - 8));
+  $menu.style.left = left + "px";
+  $menu.style.top = Math.max(8, p.top - m.height - 12) + "px";
+  reportLayout();
+}
+
+function closeMenu() {
+  menuOpen = false;
+  document.body.classList.remove("menu-open");
+  $menu.hidden = true;
+  reportLayout();
+}
+
+document.addEventListener("mousedown", (e) => {
+  if (menuOpen && !$menu.contains(e.target)) closeMenu();
+});
+
+function openItemMenu(el) {
+  const it = itemByKey(el.dataset.key);
+  if (!it) return;
+  const entries = [{ title: it.name }];
+  if (it.wins.length > 1 || (it.wins.length === 1 && it.wins[0].title !== it.name)) {
+    for (const w of it.wins) {
+      entries.push({ label: w.title, action: () => invoke("focus_window", { hwnd: w.hwnd }) });
+    }
+    entries.push("-");
+  }
+  entries.push({
+    label: it.wins.length ? "Nouvelle fenêtre" : "Ouvrir",
+    action: () => invoke("launch", { path: it.path, args: it.args }).catch(console.error),
+  });
+  entries.push(
+    it.pinned
+      ? { label: "Retirer du dock", action: () => unpin(it) }
+      : { label: "Garder dans le dock", action: () => pin(it) }
+  );
+  if (it.wins.length) {
+    entries.push("-");
+    entries.push({
+      label: it.wins.length > 1 ? `Fermer les ${it.wins.length} fenêtres` : "Fermer la fenêtre",
+      danger: true,
+      action: () => {
+        invoke("close_windows", { hwnds: it.wins.map((w) => w.hwnd) });
+        setTimeout(refresh, 400);
+      },
+    });
+  }
+  const r = el.getBoundingClientRect();
+  openMenu(entries, r.left + r.width / 2);
+}
+
+$panel.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  openMenu(
+    [
+      { title: "GlassEffect" },
+      {
+        label: config.hide_taskbar ? "Afficher la barre des tâches Windows" : "Cacher la barre des tâches Windows",
+        action: () => {
+          config.hide_taskbar = !config.hide_taskbar;
+          saveConfig();
+        },
+      },
+      "-",
+      { label: "Quitter GlassEffect", danger: true, action: () => invoke("quit") },
+    ],
+    e.clientX
+  );
+});
+
+// Pas de menu du navigateur ailleurs.
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------- Démarrage ----------
+
+async function init() {
+  config = await invoke("get_config");
+  document.documentElement.style.setProperty("--icon", config.icon_size + "px");
+  await refresh();
+  setInterval(refresh, 1000);
+}
+
+init();

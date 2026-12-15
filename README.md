@@ -1,0 +1,46 @@
+# GlassEffect
+
+Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet personnel.
+
+## Ce que fait la version actuelle
+
+- Un dock centré en bas de l'écran, avec un vrai flou (acrylique Windows) et des reflets de verre.
+- Les apps épinglées, puis les apps ouvertes, avec un point sous celles qui tournent.
+- Effet loupe au survol, petit rebond au lancement.
+- Clic : ouvre l'app, la ramène devant, passe à sa fenêtre suivante, ou la réduit.
+- Clic droit sur une icône : liste des fenêtres, nouvelle fenêtre, garder/retirer du dock, fermer.
+- Glisser une icône épinglée pour changer l'ordre.
+- Clic droit sur le fond du dock : cacher/afficher la barre des tâches Windows, quitter.
+- La barre des tâches Windows est cachée tant que le dock tourne et revient quand on le quitte.
+
+Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
+
+## Installer sans rien compiler
+
+Chaque push lance l'action **Build Windows** sur GitHub. Ouvre la dernière exécution dans l'onglet
+*Actions*, télécharge l'artefact **GlassEffect-installeur** et lance le `.exe`.
+
+## Compiler soi-même
+
+Il faut [Rust](https://rustup.rs), [Node.js](https://nodejs.org) et les
+[prérequis Tauri pour Windows](https://tauri.app/start/prerequisites/) (outils C++ de Visual Studio).
+
+```powershell
+npm install
+npm run dev     # lance le dock en mode développement
+npm run build   # crée l'installeur dans src-tauri\target\release\bundle\nsis
+```
+
+## Organisation du code
+
+- `src/` : l'interface (HTML, CSS, JavaScript sans framework).
+- `src-tauri/src/main.rs` : démarrage, fenêtres, commandes appelées par l'interface.
+- `src-tauri/src/win/` : appels à Windows (fenêtres ouvertes, icônes, barre des tâches, verre).
+
+## Prochaines étapes
+
+1. Menu des apps (recherche) et touche Windows.
+2. Centre de contrôle : Wi-Fi, Bluetooth, son, luminosité.
+3. Horloge et calendrier.
+4. Musique et minuteur à côté du dock.
+5. Page de réglages et premier lancement guidé.

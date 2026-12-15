@@ -1,0 +1,80 @@
+//! Réglages du dock, enregistrés dans %APPDATA%\com.evanbrd.glasseffect\config.json.
+
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use tauri::{AppHandle, Manager};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PinnedApp {
+    /// Nom affiché dans l'infobulle.
+    pub name: String,
+    /// Chemin de l'exécutable (ou d'un raccourci .lnk).
+    pub path: String,
+    /// Arguments passés au lancement.
+    #[serde(default)]
+    pub args: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub pinned: Vec<PinnedApp>,
+    /// Taille des icônes au repos, en pixels CSS.
+    pub icon_size: u32,
+    /// Grossissement maximal de l'effet loupe (1.0 = pas de loupe).
+    pub magnification: f64,
+    /// Cacher la barre des tâches de Windows pendant que le dock tourne.
+    pub hide_taskbar: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            pinned: default_pinned(),
+            icon_size: 48,
+            magnification: 1.6,
+            hide_taskbar: true,
+        }
+    }
+}
+
+fn default_pinned() -> Vec<PinnedApp> {
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    let candidates = [
+        ("Explorateur de fichiers", format!(r"{windir}\explorer.exe")),
+        (
+            "Microsoft Edge",
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".into(),
+        ),
+        ("Bloc-notes", format!(r"{windir}\System32\notepad.exe")),
+    ];
+    candidates
+        .into_iter()
+        .filter(|(_, p)| std::path::Path::new(p).exists())
+        .map(|(n, p)| PinnedApp {
+            name: n.into(),
+            path: p,
+            args: String::new(),
+        })
+        .collect()
+}
+
+fn config_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("config.json"))
+}
+
+pub fn load(app: &AppHandle) -> Config {
+    config_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save(app: &AppHandle, config: &Config) -> Result<(), String> {
+    let path = config_path(app).ok_or("dossier de réglages introuvable")?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    std::fs::write(path, json).map_err(|e| e.to_string())
+}

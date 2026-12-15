@@ -1,0 +1,167 @@
+:root {
+  --icon: 48px;
+  --pad: 9px;
+  --gap: 8px;
+  --radius: 22px;
+  --bottom: 10px;
+  --text: #f5f5f7;
+  --menu-bg: rgba(32, 32, 36, 0.92);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--bottom);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Le flou vient de la fenêtre « verre » placée dessous ; ici on dessine
+   seulement les reflets et le liseré pour donner l'effet de verre. */
+#panel {
+  pointer-events: auto;
+  position: relative;
+  padding: var(--pad);
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+#items {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
+  height: var(--icon);
+}
+
+.item {
+  position: relative;
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.settle .item { transition: width 0.18s ease-out, height 0.18s ease-out; }
+
+.item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+.item:active img { filter: brightness(0.75) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3)); }
+
+.item .dot {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  transition: opacity 0.2s, width 0.2s, margin-left 0.2s;
+}
+
+.item.running .dot { opacity: 1; }
+.item.focused .dot { width: 12px; margin-left: -6px; }
+
+.item .label {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--menu-bg);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.item:hover .label { opacity: 1; }
+.menu-open .item .label { opacity: 0; }
+
+.item.launching img { animation: bounce 0.9s ease-in-out 2; }
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  35% { transform: translateY(-14px); }
+  60% { transform: translateY(0); }
+  78% { transform: translateY(-5px); }
+}
+
+.item.dragging { opacity: 0.35; }
+
+.separator {
+  flex: none;
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+#menu {
+  position: absolute;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--menu-bg);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+}
+
+#menu .title {
+  padding: 6px 10px 4px;
+  font-weight: 600;
+  opacity: 0.7;
+  font-size: 12px;
+}
+
+#menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+#menu button:hover { background: rgba(255, 255, 255, 0.12); }
+#menu button.danger { color: #ff8a80; }
+#menu hr { border: 0; height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.12); }
