@@ -2,6 +2,7 @@
 
 pub mod apps;
 pub mod audio;
+pub mod autostart;
 pub mod media;
 pub mod system;
 pub mod glass;

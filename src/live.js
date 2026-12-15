@@ -28,6 +28,7 @@ async function refreshLive() {
   try {
     media = await invoke("media_state");
   } catch {}
+  if (config && !config.show_live) media = null;
   liveMedia = media;
   $live.hidden = !media;
   if (media) {

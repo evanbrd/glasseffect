@@ -27,6 +27,12 @@ pub struct Config {
     pub hide_taskbar: bool,
     /// La touche Windows seule ouvre le menu des apps du dock.
     pub win_key_launcher: bool,
+    /// Afficher la musique en cours à gauche du dock.
+    pub show_live: bool,
+    /// Verre "dark" ou "light".
+    pub theme: String,
+    /// Le premier lancement (accueil) est passé.
+    pub welcomed: bool,
 }
 
 impl Default for Config {
@@ -37,6 +43,9 @@ impl Default for Config {
             magnification: 1.6,
             hide_taskbar: true,
             win_key_launcher: true,
+            show_live: true,
+            theme: "dark".into(),
+            welcomed: false,
         }
     }
 }

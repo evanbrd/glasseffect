@@ -75,6 +75,7 @@ fn get_config(state: State<AppState>) -> Config {
 fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result<(), String> {
     win::taskbar::set_visible(!config.hide_taskbar);
     win::hotkey::set_enabled(config.win_key_launcher);
+    apply_theme(&app, &config.theme);
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
     Ok(())
@@ -176,6 +177,32 @@ fn set_glass(app: AppHandle, label: String, rect: Option<CssRect>, radius: f64) 
         None => win::glass::hide(gh),
     }
     Ok(())
+}
+
+/// Teinte du verre : sombre ou clair.
+fn apply_theme(app: &AppHandle, theme: &str) {
+    let tint = if theme == "light" {
+        Some((235, 235, 240, 60))
+    } else {
+        Some((24, 24, 28, 70))
+    };
+    for label in GLASS_WINDOWS {
+        if let Some(glass) = app.get_webview_window(label) {
+            if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
+                let _ = window_vibrancy::apply_blur(&glass, tint);
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    win::autostart::is_enabled()
+}
+
+#[tauri::command]
+fn set_autostart(on: bool) -> Result<(), String> {
+    win::autostart::set_enabled(on)
 }
 
 // ---------- Menu des apps ----------
@@ -408,6 +435,7 @@ fn main() {
         .setup(|app| {
             let config = config::load(app.handle());
             let config_win_key = config.win_key_launcher;
+            let config_theme = config.theme.clone();
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
             }
@@ -426,11 +454,8 @@ fn main() {
                 if let Some(h) = win::window_hwnd(&glass) {
                     win::glass::disable_system_corners(h);
                 }
-                let tint = Some((24, 24, 28, 70));
-                if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
-                    let _ = window_vibrancy::apply_blur(&glass, tint);
-                }
             }
+            apply_theme(app.handle(), &config_theme);
 
             let handle = app.handle().clone();
             win::hotkey::set_enabled(config_win_key);
@@ -471,6 +496,8 @@ fn main() {
             list_apps,
             launch_admin,
             focus_dock,
+            get_autostart,
+            set_autostart,
             set_hit_rect,
             quit,
         ])

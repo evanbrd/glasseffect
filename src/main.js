@@ -281,6 +281,7 @@ listen("outside-click", () => {
   if (typeof closeControl === "function") closeControl();
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
+  if (typeof closeSettings === "function" && settingsCanAutoClose()) closeSettings();
 });
 
 // ---------- Position du verre et zone cliquable ----------
@@ -308,6 +309,7 @@ function reportLayout() {
       (typeof controlRect === "function" && controlRect()) ||
       (typeof launcherRect === "function" && launcherRect()) ||
       (typeof calendarRect === "function" && calendarRect()) ||
+      (typeof settingsRect === "function" && settingsRect()) ||
       null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {
@@ -434,6 +436,8 @@ $panel.addEventListener("contextmenu", (e) => {
   openMenu(
     [
       { title: "GlassEffect" },
+      { label: "Réglages…", action: () => openSettings() },
+      "-",
       {
         label: config.hide_taskbar ? "Afficher la barre des tâches Windows" : "Cacher la barre des tâches Windows",
         action: () => {
@@ -474,6 +478,7 @@ async function init() {
   setInterval(tickClock, 5000);
   config = await invoke("get_config");
   document.documentElement.style.setProperty("--icon", config.icon_size + "px");
+  document.body.classList.toggle("light", config.theme === "light");
   await refresh();
   setInterval(refresh, 1000);
 }
