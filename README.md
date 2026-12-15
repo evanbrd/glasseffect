@@ -29,6 +29,7 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
   ou clair, masquage automatique du dock (il revient quand la souris touche le bas de l'écran), barre des tâches, touche Windows, musique, lancement au démarrage. Ils s'ouvrent
   aussi en accueil au premier lancement.
 - La barre des tâches Windows est cachée tant que le dock tourne et revient quand on le quitte.
+  Si on choisit de la garder, elle peut passer en verre (option dans les réglages).
 
 Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
 

@@ -76,6 +76,9 @@ fn get_config(state: State<AppState>) -> Config {
 #[tauri::command]
 fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result<(), String> {
     win::taskbar::set_visible(!config.hide_taskbar);
+    if !config.hide_taskbar {
+        win::taskbar::set_glass(config.taskbar_glass, config.theme != "light");
+    }
     win::hotkey::set_enabled(config.win_key_launcher);
     apply_theme(&app, &config.theme);
     config::save(&app, &config)?;
@@ -393,6 +396,7 @@ fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>, p
 
 #[tauri::command]
 fn quit(app: AppHandle) {
+    win::taskbar::set_glass(false, true);
     win::taskbar::set_visible(true);
     app.exit(0);
 }
@@ -479,10 +483,18 @@ fn spawn_watcher(app: AppHandle) {
                 }
             }
 
-            if last_taskbar.elapsed() >= Duration::from_secs(2) {
+            // Barre des tâches : recachée si l'Explorateur la remet, ou gardée en verre
+            // (Windows remet parfois sa couleur, d'où le rappel régulier).
+            if last_taskbar.elapsed() >= Duration::from_millis(500) {
                 last_taskbar = Instant::now();
-                if state.config.lock().unwrap().hide_taskbar {
+                let (hide, glass, dark) = {
+                    let c = state.config.lock().unwrap();
+                    (c.hide_taskbar, c.taskbar_glass, c.theme != "light")
+                };
+                if hide {
                     win::taskbar::set_visible(false);
+                } else if glass {
+                    win::taskbar::set_glass(true, dark);
                 }
             }
 
@@ -624,6 +636,7 @@ fn main() {
         .expect("impossible de démarrer GlassEffect")
         .run(|_app, event| {
             if let RunEvent::Exit = event {
+                win::taskbar::set_glass(false, true);
                 win::taskbar::set_visible(true);
             }
         });

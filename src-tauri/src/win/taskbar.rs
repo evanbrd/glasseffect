@@ -45,3 +45,65 @@ pub fn set_visible(visible: bool) {
         }
     }
 }
+
+// ---------- Barre des tâches Windows en verre ----------
+// Même technique que les utilitaires de transparence : on demande à Windows
+// de flouter l'arrière-plan des fenêtres de la barre des tâches.
+
+#[repr(C)]
+struct AccentPolicy {
+    state: u32,
+    flags: u32,
+    gradient_color: u32,
+    animation_id: u32,
+}
+
+#[repr(C)]
+struct CompositionData {
+    attribute: u32,
+    data: *mut core::ffi::c_void,
+    size: usize,
+}
+
+type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> i32;
+
+const WCA_ACCENT_POLICY: u32 = 19;
+const ACCENT_DISABLED: u32 = 0;
+const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+
+fn swca() -> Option<SetWindowCompositionAttribute> {
+    use windows::core::s;
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    unsafe {
+        let user32 = GetModuleHandleW(windows::core::w!("user32.dll")).ok()?;
+        let f = GetProcAddress(user32, s!("SetWindowCompositionAttribute"))?;
+        Some(std::mem::transmute::<_, SetWindowCompositionAttribute>(f))
+    }
+}
+
+/// Applique (ou retire) le verre sur toutes les barres des tâches visibles.
+/// Windows remet parfois sa couleur : on rappelle cette fonction régulièrement.
+pub fn set_glass(on: bool, dark: bool) {
+    let Some(f) = swca() else { return };
+    // Couleur ABGR : un voile léger, sombre ou clair.
+    let tint = if dark { 0x40_1c_1c_1c } else { 0x30_f0_f0_f0 };
+    for h in taskbars() {
+        unsafe {
+            if !IsWindowVisible(h).as_bool() {
+                continue;
+            }
+            let mut accent = AccentPolicy {
+                state: if on { ACCENT_ENABLE_ACRYLICBLURBEHIND } else { ACCENT_DISABLED },
+                flags: 2,
+                gradient_color: tint,
+                animation_id: 0,
+            };
+            let mut data = CompositionData {
+                attribute: WCA_ACCENT_POLICY,
+                data: &mut accent as *mut _ as *mut core::ffi::c_void,
+                size: std::mem::size_of::<AccentPolicy>(),
+            };
+            f(h, &mut data);
+        }
+    }
+}
