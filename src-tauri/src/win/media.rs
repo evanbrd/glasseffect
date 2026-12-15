@@ -18,6 +18,41 @@ pub struct Media {
     pub playing: bool,
     /// Pochette en data URL, si elle existe.
     pub cover: Option<String>,
+    pub album: String,
+    /// Nom lisible de l'app qui joue (Spotify, Chrome…).
+    pub source: String,
+    /// Nom de l'exécutable sans « .exe », en minuscules, pour retrouver son volume.
+    pub source_key: String,
+    /// Position et durée en millisecondes, et moment (Unix, ms) où la position a été relevée.
+    pub position_ms: i64,
+    pub duration_ms: i64,
+    pub updated_ms: i64,
+}
+
+/// « Spotify.exe » ou « SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify » -> (« Spotify », « spotify »).
+fn source_names(id: &str) -> (String, String) {
+    let base = id.rsplit('!').next().unwrap_or(id);
+    let base = base.rsplit('\\').next().unwrap_or(base);
+    let stem = base.strip_suffix(".exe").or_else(|| base.strip_suffix(".EXE")).unwrap_or(base);
+    let key = stem.to_lowercase();
+    let pretty = match key.as_str() {
+        "msedge" => "Microsoft Edge".to_string(),
+        "chrome" => "Google Chrome".to_string(),
+        "firefox" => "Firefox".to_string(),
+        "opera" => "Opera".to_string(),
+        _ => {
+            let mut c = stem.chars();
+            c.next()
+                .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+                .unwrap_or_default()
+        }
+    };
+    (pretty, key)
+}
+
+/// 100 ns depuis 1601 -> millisecondes Unix.
+fn filetime_to_unix_ms(t: i64) -> i64 {
+    (t - 116_444_736_000_000_000) / 10_000
 }
 
 /// La pochette ne change qu'avec le morceau : on la garde en mémoire.
@@ -78,12 +113,47 @@ pub fn current() -> Option<Media> {
             c
         }
     };
+    let album = props.AlbumTitle().map(|a| a.to_string()).unwrap_or_default();
+    let (source, source_key) = s
+        .SourceAppUserModelId()
+        .map(|id| source_names(&id.to_string()))
+        .unwrap_or_default();
+    let (position_ms, duration_ms, updated_ms) = s
+        .GetTimelineProperties()
+        .and_then(|t| {
+            let start = t.StartTime()?.Duration;
+            let end = t.EndTime()?.Duration;
+            let pos = t.Position()?.Duration;
+            let upd = t.LastUpdatedTime()?.UniversalTime;
+            Ok(((pos - start) / 10_000, (end - start) / 10_000, filetime_to_unix_ms(upd)))
+        })
+        .unwrap_or((0, 0, 0));
     Some(Media {
         title,
         artist,
         playing,
         cover,
+        album,
+        source,
+        source_key,
+        position_ms,
+        duration_ms,
+        updated_ms,
     })
+}
+
+/// Avance ou recule le morceau à cette position (en ms).
+pub fn seek(position_ms: i64) -> Result<(), String> {
+    let s = session().map_err(|e| e.message())?;
+    let start = s
+        .GetTimelineProperties()
+        .and_then(|t| t.StartTime())
+        .map(|t| t.Duration)
+        .unwrap_or(0);
+    s.TryChangePlaybackPositionAsync(start + position_ms * 10_000)
+        .and_then(|o| o.get())
+        .map(|_| ())
+        .map_err(|e| e.message())
 }
 
 pub fn control(action: &str) -> Result<(), String> {

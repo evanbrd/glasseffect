@@ -22,6 +22,9 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
   numéros de semaine, clic sur le mois pour revenir à aujourd'hui.
 - Musique à gauche du dock : pastille de verre avec pochette (qui tourne pendant la lecture),
   titre, artiste, précédent / lecture-pause / suivant. Marche avec Spotify, les navigateurs, etc.
+  Un clic sur la pastille ouvre le grand lecteur : grande pochette, titre, artiste, album,
+  barre de progression (clic ou glisser pour avancer), temps écoulé/restant, commandes,
+  et volume de l'app qui joue.
 - Réglages (clic droit sur le dock → Réglages…) : taille des icônes, effet loupe, verre sombre
   ou clair, barre des tâches, touche Windows, musique, lancement au démarrage. Ils s'ouvrent
   aussi en accueil au premier lancement.

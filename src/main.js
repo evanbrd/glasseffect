@@ -290,6 +290,7 @@ listen("outside-click", () => {
   if (typeof closeControl === "function") closeControl();
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
+  if (typeof closePlayer === "function") closePlayer();
   if (typeof closeSettings === "function" && settingsCanAutoClose()) closeSettings();
 });
 
@@ -319,6 +320,7 @@ function reportLayout() {
       (typeof launcherRect === "function" && launcherRect()) ||
       (typeof calendarRect === "function" && calendarRect()) ||
       (typeof settingsRect === "function" && settingsRect()) ||
+      (typeof playerRect === "function" && playerRect()) ||
       null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {

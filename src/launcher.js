@@ -40,6 +40,7 @@ async function openLauncher() {
   if (typeof closeControl === "function") closeControl();
   if (typeof closeCalendar === "function") closeCalendar();
   if (typeof closeSettings === "function") closeSettings();
+  if (typeof closePlayer === "function") closePlayer();
   unmagnify();
   launcherOpen = true;
   openedAt = Date.now();

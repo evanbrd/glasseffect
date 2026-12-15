@@ -119,6 +119,7 @@ async function openControl() {
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
   if (typeof closeSettings === "function") closeSettings();
+  if (typeof closePlayer === "function") closePlayer();
   unmagnify();
   ccOpen = true;
   $cc.hidden = false;

@@ -344,6 +344,11 @@ async fn media_control(action: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn media_seek(position_ms: i64) -> Result<(), String> {
+    blocking(move || win::media::seek(position_ms)).await?
+}
+
+#[tauri::command]
 async fn set_bluetooth(on: bool) -> Result<(), String> {
     blocking(move || win::system::set_bluetooth(on)).await?
 }
@@ -605,6 +610,7 @@ fn main() {
             app_volumes,
             set_app_volume,
             media_control,
+            media_seek,
             set_bluetooth,
             power,
             open_uri,
