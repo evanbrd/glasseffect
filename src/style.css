@@ -738,3 +738,11 @@ body.light #search::placeholder { color: rgba(0, 0, 0, 0.45); }
 
 body.light .pl-fill, body.light .pl-knob { background: #1d1d1f; }
 body.light .pl-bar::before { background: rgba(0, 0, 0, 0.15); }
+
+/* ---------- Masquage automatique ---------- */
+
+#dock, #live { transition: transform 0.22s ease, opacity 0.22s ease; }
+body.tucked #dock, body.tucked #live {
+  transform: translateY(calc(100% + var(--bottom) + 16px));
+  opacity: 0;
+}

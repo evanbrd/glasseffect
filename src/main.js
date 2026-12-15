@@ -274,6 +274,47 @@ document.addEventListener("mousemove", (e) => {
   }
 });
 
+// ---------- Masquage automatique (option) ----------
+
+let tucked = false;
+let pointerInside = false;
+let tuckTimer = null;
+
+function anyPopupOpen() {
+  return (
+    menuOpen ||
+    (typeof ccOpen !== "undefined" && ccOpen) ||
+    (typeof launcherOpen !== "undefined" && launcherOpen) ||
+    (typeof calendarOpen !== "undefined" && calendarOpen) ||
+    (typeof settingsOpen !== "undefined" && settingsOpen) ||
+    (typeof playerOpen !== "undefined" && playerOpen)
+  );
+}
+
+function scheduleTuck() {
+  clearTimeout(tuckTimer);
+  if (!config || !config.auto_hide || tucked) return;
+  tuckTimer = setTimeout(() => {
+    if (config.auto_hide && !pointerInside && !anyPopupOpen() && !dragging) setTucked(true);
+  }, 700);
+}
+
+function setTucked(on) {
+  if (tucked === on) return;
+  tucked = on;
+  clearTimeout(tuckTimer);
+  if (on) unmagnify();
+  document.body.classList.toggle("tucked", on);
+  // Le verre réapparaît une fois le dock remonté.
+  setTimeout(reportLayout, on ? 0 : 230);
+}
+
+listen("pointer-entered", () => {
+  pointerInside = true;
+  clearTimeout(tuckTimer);
+  if (tucked) setTucked(false);
+});
+
 // Retour après un plein écran : on replace tout le verre.
 listen("dock-shown", () => {
   lastPanel = lastHit = lastPopup = lastLive = "";
@@ -281,7 +322,9 @@ listen("dock-shown", () => {
 });
 
 listen("pointer-left", () => {
+  pointerInside = false;
   if (hovering) unmagnify();
+  scheduleTuck();
 });
 
 // Clic ailleurs sur l'écran : on ferme ce qui est ouvert.
@@ -307,6 +350,22 @@ function reportLayout() {
   layoutQueued = true;
   requestAnimationFrame(() => {
     layoutQueued = false;
+    if (tucked) {
+      // Dock caché : plus de verre, seule une fine bande en bas de l'écran le fait revenir.
+      const prev = { "glass-dock": lastPanel, "glass-live": lastLive, "glass-popup": lastPopup };
+      for (const label in prev) {
+        if (prev[label] !== "null") invoke("set_glass", { label, rect: null, radius: 0 }).catch(console.error);
+      }
+      lastPanel = lastLive = lastPopup = "null";
+      const strip = { x: 0, y: window.innerHeight - 3, width: window.innerWidth, height: 3 };
+      const sk = JSON.stringify(strip);
+      if (sk !== lastHit) {
+        lastHit = sk;
+        invoke("set_hit_rect", { rect: strip, popup: false }).catch(console.error);
+      }
+      return;
+    }
+    if (!anyPopupOpen() && !pointerInside) scheduleTuck();
     const r = $panel.getBoundingClientRect();
     const panel = { x: r.left, y: r.top, width: r.width, height: r.height };
     const pk = JSON.stringify(panel);

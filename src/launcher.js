@@ -36,6 +36,7 @@ function placeLauncher() {
 }
 
 async function openLauncher() {
+  if (tucked) setTucked(false);
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
   if (typeof closeCalendar === "function") closeCalendar();

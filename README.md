@@ -26,7 +26,7 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
   barre de progression (clic ou glisser pour avancer), temps écoulé/restant, commandes,
   et volume de l'app qui joue.
 - Réglages (clic droit sur le dock → Réglages…) : taille des icônes, effet loupe, verre sombre
-  ou clair, barre des tâches, touche Windows, musique, lancement au démarrage. Ils s'ouvrent
+  ou clair, masquage automatique du dock (il revient quand la souris touche le bas de l'écran), barre des tâches, touche Windows, musique, lancement au démarrage. Ils s'ouvrent
   aussi en accueil au premier lancement.
 - La barre des tâches Windows est cachée tant que le dock tourne et revient quand on le quitte.
 

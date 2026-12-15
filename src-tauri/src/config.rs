@@ -31,6 +31,8 @@ pub struct Config {
     pub show_live: bool,
     /// Verre "dark" ou "light".
     pub theme: String,
+    /// Le dock se cache en bas de l'écran quand la souris s'en éloigne.
+    pub auto_hide: bool,
     /// Le premier lancement (accueil) est passé.
     pub welcomed: bool,
 }
@@ -45,6 +47,7 @@ impl Default for Config {
             win_key_launcher: true,
             show_live: true,
             theme: "dark".into(),
+            auto_hide: false,
             welcomed: false,
         }
     }

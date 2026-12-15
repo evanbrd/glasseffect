@@ -34,6 +34,7 @@ $settings.innerHTML = `
   </div>
 
   <div class="set-group">
+    <label class="set-row toggle"><span>Masquer le dock automatiquement</span><input type="checkbox" id="set-autohide" /></label>
     <label class="set-row toggle"><span>Cacher la barre des tâches Windows</span><input type="checkbox" id="set-taskbar" /></label>
     <label class="set-row toggle"><span>La touche Windows ouvre le menu des apps</span><input type="checkbox" id="set-winkey" /></label>
     <label class="set-row toggle"><span>Afficher la musique à côté du dock</span><input type="checkbox" id="set-live" /></label>
@@ -83,6 +84,7 @@ function fillSettings() {
   s$("#set-mag-v").textContent = config.magnification <= 1.001 ? "Non" : "×" + config.magnification.toFixed(1);
   for (const b of s$("#set-theme").children) b.classList.toggle("on", b.dataset.v === config.theme);
   s$("#set-taskbar").checked = config.hide_taskbar;
+  s$("#set-autohide").checked = config.auto_hide;
   s$("#set-winkey").checked = config.win_key_launcher;
   s$("#set-live").checked = config.show_live;
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
@@ -151,6 +153,9 @@ const bindToggle = (id, key, after) =>
     if (after) after();
   });
 bindToggle("#set-taskbar", "hide_taskbar");
+bindToggle("#set-autohide", "auto_hide", () => {
+  if (!config.auto_hide) setTucked(false);
+});
 bindToggle("#set-winkey", "win_key_launcher");
 bindToggle("#set-live", "show_live", () => typeof refreshLive === "function" && refreshLive());
 

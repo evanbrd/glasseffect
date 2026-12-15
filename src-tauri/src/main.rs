@@ -446,9 +446,7 @@ fn spawn_watcher(app: AppHandle) {
                 };
             if ignoring != Some(!inside) {
                 let _ = dock.set_ignore_cursor_events(!inside);
-                if !inside {
-                    let _ = app.emit_to("dock", "pointer-left", ());
-                }
+                let _ = app.emit_to("dock", if inside { "pointer-entered" } else { "pointer-left" }, ());
                 ignoring = Some(!inside);
             }
 
