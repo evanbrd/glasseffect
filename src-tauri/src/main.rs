@@ -90,15 +90,36 @@ async fn list_windows() -> Vec<WindowInfo> {
         .unwrap_or_default()
 }
 
+/// Fichier où l'icône d'un chemin est gardée entre deux lancements.
+fn icon_cache_file(app: &AppHandle, path: &str) -> Option<std::path::PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    path.to_lowercase().hash(&mut h);
+    let dir = app.path().app_cache_dir().ok()?.join("icons");
+    Some(dir.join(format!("{:016x}.txt", h.finish())))
+}
+
 #[tauri::command]
-async fn get_icon(state: State<'_, AppState>, path: String) -> Result<String, String> {
+async fn get_icon(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<String, String> {
     if let Some(url) = state.icon_cache.lock().unwrap().get(&path) {
         return Ok(url.clone());
+    }
+    // Déjà extraite lors d'un lancement précédent : instantané.
+    let file = icon_cache_file(&app, &path);
+    if let Some(url) = file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()) {
+        state.icon_cache.lock().unwrap().insert(path, url.clone());
+        return Ok(url);
     }
     let p = path.clone();
     let url = tauri::async_runtime::spawn_blocking(move || win::icons::icon_data_url(&p, 96))
         .await
         .map_err(|e| e.to_string())??;
+    if let Some(f) = file {
+        if let Some(dir) = f.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(f, &url);
+    }
     state.icon_cache.lock().unwrap().insert(path, url.clone());
     Ok(url)
 }

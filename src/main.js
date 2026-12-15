@@ -108,18 +108,21 @@ function render() {
   reportLayout();
 }
 
-function loadIcon(path, img) {
+function loadIcon(path, img, retry = 1) {
   if (icons.has(path)) {
     img.src = icons.get(path);
     return;
   }
-  img.src = FALLBACK_ICON;
+  if (!img.src) img.src = FALLBACK_ICON;
   invoke("get_icon", { path })
     .then((url) => {
       icons.set(path, url);
       img.src = url;
     })
-    .catch(() => {});
+    .catch(() => {
+      // Certaines apps ne donnent leur icône qu'une fois bien lancées : on réessaie.
+      if (retry > 0) setTimeout(() => loadIcon(path, img, retry - 1), 3000);
+    });
 }
 
 function rebuild() {
