@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -24,3 +27,14 @@ jobs:
         with:
           name: GlassEffect-installeur
           path: src-tauri/target/release/bundle/nsis/*.exe
+      # Lien de téléchargement direct, remplacé à chaque nouvelle version.
+      - name: Publier la dernière version
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dernier-build
+          name: Dernière version de GlassEffect
+          body: Installeur compilé automatiquement à partir du dernier commit.
+          prerelease: true
+          make_latest: false
+          files: src-tauri/target/release/bundle/nsis/*.exe
