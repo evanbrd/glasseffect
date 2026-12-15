@@ -10,9 +10,25 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "label": "glass",
+        "label": "glass-dock",
         "url": "glass.html",
         "title": "GlassEffect glass",
+        "width": 10,
+        "height": 10,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false,
+        "dragDropEnabled": false
+      },
+      {
+        "label": "glass-popup",
+        "url": "glass.html",
+        "title": "GlassEffect popup",
         "width": 10,
         "height": 10,
         "transparent": true,

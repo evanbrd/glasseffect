@@ -36,6 +36,9 @@ html, body {
 #panel {
   pointer-events: auto;
   position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
   padding: var(--pad);
   border-radius: var(--radius);
   background:
@@ -165,3 +168,219 @@ html, body {
 #menu button:hover { background: rgba(255, 255, 255, 0.12); }
 #menu button.danger { color: #ff8a80; }
 #menu hr { border: 0; height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.12); }
+
+/* ---------- Zone de droite du dock : centre de contrôle et horloge ---------- */
+
+#tray {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--icon);
+}
+
+.tray-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+}
+.tray-btn svg { width: 18px; height: 18px; }
+.tray-btn:hover, .tray-btn.active { background: rgba(255, 255, 255, 0.18); }
+
+#clock {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  padding: 0 6px 0 4px;
+  line-height: 1.15;
+}
+#clock .time { font-size: 15px; font-weight: 600; }
+#clock .date { font-size: 11px; opacity: 0.75; text-transform: capitalize; }
+
+/* ---------- Centre de contrôle ---------- */
+
+#cc {
+  position: absolute;
+  width: 340px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+}
+#cc[hidden] { display: none; }
+#cc button { font: inherit; color: inherit; border: 0; cursor: default; }
+#cc svg { width: 18px; height: 18px; flex: none; }
+
+.cc-row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  text-align: left;
+  min-width: 0;
+}
+button.tile:hover { background: rgba(255, 255, 255, 0.14); }
+.tile-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+}
+.tile.on .tile-icon { background: #3b82f6; }
+.tile-text { display: flex; flex-direction: column; min-width: 0; }
+.tile-text small, .media-text small {
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile:disabled { opacity: 0.5; }
+
+.tile.media { gap: 12px; }
+.tile.media[hidden] { display: none; }
+.cover {
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+}
+.media-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.media-text b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.media-btns { display: flex; gap: 2px; }
+.media-btns button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+}
+.media-btns button:hover { background: rgba(255, 255, 255, 0.14); }
+.media-btns svg { width: 15px; height: 15px; }
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.slider-row[hidden] { display: none; }
+.row-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  background: transparent;
+}
+button.row-icon:hover, button.row-icon.active { background: rgba(255, 255, 255, 0.14); }
+.slider-row .value { width: 38px; text-align: right; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.slider-row.muted input { opacity: 0.4; }
+
+input[type="range"] {
+  --fill: 50%;
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  margin: 0;
+  border-radius: 3px;
+  appearance: none;
+  background: linear-gradient(90deg, #fff var(--fill), rgba(255, 255, 255, 0.2) var(--fill));
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.dropdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  text-align: left;
+}
+.dropdown:hover { background: rgba(255, 255, 255, 0.12); }
+.dropdown span:nth-child(2) { flex: 1; }
+.dropdown .chev { display: grid; transition: transform 0.2s; }
+.dropdown.open .chev { transform: rotate(180deg); }
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  margin-top: -4px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.list[hidden] { display: none; }
+.list-title { padding: 4px 8px; font-size: 12px; opacity: 0.6; }
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+}
+.list-item:hover { background: rgba(255, 255, 255, 0.12); }
+.list-item .check { display: grid; width: 18px; }
+.list-item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-item.selected { font-weight: 600; }
+.list-item.more { opacity: 0.7; padding-left: 34px; }
+
+.app-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; }
+.app-row img, .app-row .sys { width: 22px; height: 22px; flex: none; display: grid; place-items: center; }
+.app-row .name { width: 92px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-row .mute { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: transparent; }
+.app-row .mute:hover { background: rgba(255, 255, 255, 0.14); }
+.app-row.muted input { opacity: 0.4; }
+
+.cc-bottom { display: flex; align-items: center; gap: 4px; }
+.cc-bottom .spacer { flex: 1; }
+.cc-bottom button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+.cc-bottom button:hover { background: rgba(255, 255, 255, 0.16); }
+.cc-bottom button.confirming { background: #dc2626; }
+.cc-hint { text-align: center; font-size: 12px; opacity: 0.85; margin-top: -4px; }
+.cc-hint[hidden] { display: none; }

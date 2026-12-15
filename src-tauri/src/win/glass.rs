@@ -8,7 +8,7 @@ use windows::Win32::Graphics::Dwm::{
 };
 use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SetWindowPos, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_SHOWWINDOW,
+    SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_SHOWWINDOW, SW_HIDE,
 };
 
 pub fn disable_system_corners(hwnd: HWND) {
@@ -39,5 +39,11 @@ pub fn place(glass: HWND, dock: HWND, x: i32, y: i32, w: i32, h: i32, radius: i3
         let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
         // Windows devient propriétaire de la région : pas de DeleteObject.
         SetWindowRgn(glass, Some(rgn), true);
+    }
+}
+
+pub fn hide(glass: HWND) {
+    unsafe {
+        let _ = ShowWindow(glass, SW_HIDE);
     }
 }

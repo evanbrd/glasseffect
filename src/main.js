@@ -9,6 +9,7 @@ const SEPARATOR_WIDTH = 5; // 1px + 2 × 2px de marge
 
 const $panel = document.getElementById("panel");
 const $items = document.getElementById("items");
+const $tray = document.getElementById("tray");
 const $menu = document.getElementById("menu");
 
 let config = null;
@@ -219,7 +220,8 @@ function magnify(clientX) {
     x += w + GAP;
     return center;
   });
-  const baseWidth = x - GAP + PAD * 2;
+  const trayWidth = $tray.offsetWidth + SEPARATOR_WIDTH + GAP * 2;
+  const baseWidth = x - GAP + PAD * 2 + trayWidth;
   const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD);
   const range = s * 2.6;
   const max = config.magnification;
@@ -269,7 +271,12 @@ document.addEventListener("mousemove", (e) => {
 
 listen("pointer-left", () => {
   if (hovering) unmagnify();
+});
+
+// Clic ailleurs sur l'écran : on ferme ce qui est ouvert.
+listen("outside-click", () => {
   if (menuOpen) closeMenu();
+  if (typeof closeControl === "function") closeControl();
 });
 
 // ---------- Position du verre et zone cliquable ----------
@@ -277,6 +284,7 @@ listen("pointer-left", () => {
 let layoutQueued = false;
 let lastPanel = "";
 let lastHit = "";
+let lastPopup = "";
 
 function reportLayout() {
   if (layoutQueued || !config) return;
@@ -288,7 +296,14 @@ function reportLayout() {
     const pk = JSON.stringify(panel);
     if (pk !== lastPanel) {
       lastPanel = pk;
-      invoke("set_panel_rect", { rect: panel, radius: RADIUS }).catch(console.error);
+      invoke("set_glass", { label: "glass-dock", rect: panel, radius: RADIUS }).catch(console.error);
+    }
+
+    const popup = typeof controlRect === "function" ? controlRect() : null;
+    const ck = JSON.stringify(popup);
+    if (ck !== lastPopup) {
+      lastPopup = ck;
+      invoke("set_glass", { label: "glass-popup", rect: popup, radius: 20 }).catch(console.error);
     }
 
     const z = hoverZone();
@@ -296,8 +311,10 @@ function reportLayout() {
     let top = hovering ? z.top : r.top;
     let right = z.right;
     const bottom = z.bottom;
-    if (menuOpen) {
-      const m = $menu.getBoundingClientRect();
+    const extra = [];
+    if (menuOpen) extra.push($menu.getBoundingClientRect());
+    if (popup) extra.push({ left: popup.x, right: popup.x + popup.width, top: popup.y });
+    for (const m of extra) {
       left = Math.min(left, m.left);
       right = Math.max(right, m.right);
       top = Math.min(top, m.top);
@@ -335,6 +352,7 @@ function openMenu(entries, anchorX) {
     }
   }
   unmagnify();
+  if (typeof closeControl === "function") closeControl();
   menuOpen = true;
   document.body.classList.add("menu-open");
   $menu.hidden = false;
@@ -393,6 +411,7 @@ function openItemMenu(el) {
 
 $panel.addEventListener("contextmenu", (e) => {
   e.preventDefault();
+  if (typeof closeControl === "function") closeControl();
   openMenu(
     [
       { title: "GlassEffect" },
@@ -415,7 +434,16 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 // ---------- Démarrage ----------
 
+const $clock = document.getElementById("clock");
+function tickClock() {
+  const now = new Date();
+  $clock.querySelector(".time").textContent = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  $clock.querySelector(".date").textContent = now.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+}
+
 async function init() {
+  tickClock();
+  setInterval(tickClock, 5000);
   config = await invoke("get_config");
   document.documentElement.style.setProperty("--icon", config.icon_size + "px");
   await refresh();

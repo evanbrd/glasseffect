@@ -11,6 +11,10 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
 - Clic droit sur une icône : liste des fenêtres, nouvelle fenêtre, garder/retirer du dock, fermer.
 - Glisser une icône épinglée pour changer l'ordre.
 - Clic droit sur le fond du dock : cacher/afficher la barre des tâches Windows, quitter.
+- Centre de contrôle (bouton à droite du dock, à côté de l'horloge) :
+  Wi-Fi, Bluetooth, musique en cours, luminosité, volume avec bouton muet,
+  raccourci pour choisir la sortie audio, volume par app dans un menu déroulant,
+  capture d'écran, Paramètres, verrouiller, veille, redémarrer et éteindre (avec confirmation).
 - La barre des tâches Windows est cachée tant que le dock tourne et revient quand on le quitte.
 
 Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
@@ -40,7 +44,6 @@ npm run build   # crée l'installeur dans src-tauri\target\release\bundle\nsis
 ## Prochaines étapes
 
 1. Menu des apps (recherche) et touche Windows.
-2. Centre de contrôle : Wi-Fi, Bluetooth, son, luminosité.
-3. Horloge et calendrier.
-4. Musique et minuteur à côté du dock.
-5. Page de réglages et premier lancement guidé.
+2. Calendrier au clic sur l'horloge.
+3. Musique à côté du dock.
+4. Page de réglages et premier lancement guidé.

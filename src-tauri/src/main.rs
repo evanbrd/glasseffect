@@ -16,7 +16,9 @@ use win::apps::{self, WindowInfo};
 
 /// Hauteur de la bande transparente qui contient le dock (en pixels CSS).
 /// Elle laisse de la place au-dessus du panneau pour la loupe et les menus.
-const DOCK_STRIP_HEIGHT: f64 = 260.0;
+const DOCK_STRIP_HEIGHT: f64 = 720.0;
+
+const GLASS_WINDOWS: [&str; 2] = ["glass-dock", "glass-popup"];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 struct CssRect {
@@ -151,18 +153,129 @@ fn close_windows(hwnds: Vec<isize>) {
     }
 }
 
-/// L'interface donne la place du panneau : on y colle le verre.
+/// L'interface donne la place d'un panneau (dock ou menu) : on y colle un verre.
 #[tauri::command]
-fn set_panel_rect(app: AppHandle, rect: CssRect, radius: f64) -> Result<(), String> {
+fn set_glass(app: AppHandle, label: String, rect: Option<CssRect>, radius: f64) -> Result<(), String> {
+    if !GLASS_WINDOWS.contains(&label.as_str()) {
+        return Err("verre inconnu".into());
+    }
     let dock = app.get_webview_window("dock").ok_or("dock absent")?;
-    let glass = app.get_webview_window("glass").ok_or("verre absent")?;
-    let r = to_screen(&dock, rect).ok_or("position inconnue")?;
-    let scale = dock.scale_factor().map_err(|e| e.to_string())?;
+    let glass = app.get_webview_window(&label).ok_or("verre absent")?;
     let (Some(gh), Some(dh)) = (win::window_hwnd(&glass), win::window_hwnd(&dock)) else {
         return Err("fenêtre introuvable".into());
     };
-    win::glass::place(gh, dh, r.x, r.y, r.w, r.h, (radius * scale).round() as i32);
+    match rect {
+        Some(rect) => {
+            let r = to_screen(&dock, rect).ok_or("position inconnue")?;
+            let scale = dock.scale_factor().map_err(|e| e.to_string())?;
+            win::glass::place(gh, dh, r.x, r.y, r.w, r.h, (radius * scale).round() as i32);
+        }
+        None => win::glass::hide(gh),
+    }
     Ok(())
+}
+
+// ---------- Centre de contrôle ----------
+
+#[derive(serde::Serialize)]
+struct ControlState {
+    wifi: Option<win::system::Wifi>,
+    bluetooth: Option<bool>,
+    audio: Option<win::audio::AudioState>,
+    media: Option<win::media::Media>,
+}
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+fn win_err(e: windows::core::Error) -> String {
+    e.message()
+}
+
+#[tauri::command]
+async fn control_state() -> Result<ControlState, String> {
+    blocking(|| ControlState {
+        wifi: win::system::wifi(),
+        bluetooth: win::system::bluetooth(),
+        audio: win::audio::state().ok(),
+        media: win::media::current(),
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_brightness() -> Result<Option<u32>, String> {
+    blocking(win::system::brightness).await
+}
+
+#[tauri::command]
+async fn set_brightness(value: u32) -> Result<(), String> {
+    blocking(move || win::system::set_brightness(value)).await
+}
+
+#[tauri::command]
+async fn set_volume(value: f32) -> Result<(), String> {
+    blocking(move || win::audio::set_volume(value).map_err(win_err)).await?
+}
+
+#[tauri::command]
+async fn set_muted(muted: bool) -> Result<(), String> {
+    blocking(move || win::audio::set_muted(muted).map_err(win_err)).await?
+}
+
+#[tauri::command]
+async fn set_output_device(id: String) -> Result<(), String> {
+    blocking(move || win::audio::set_default_device(&id).map_err(win_err)).await?
+}
+
+#[tauri::command]
+async fn app_volumes() -> Result<Vec<win::audio::AppVolume>, String> {
+    blocking(|| win::audio::app_volumes().map_err(win_err)).await?
+}
+
+#[tauri::command]
+async fn set_app_volume(path: String, volume: Option<f32>, muted: Option<bool>) -> Result<(), String> {
+    blocking(move || win::audio::set_app_volume(&path, volume, muted).map_err(win_err)).await?
+}
+
+#[tauri::command]
+async fn media_control(action: String) -> Result<(), String> {
+    blocking(move || win::media::control(&action)).await?
+}
+
+#[tauri::command]
+async fn set_bluetooth(on: bool) -> Result<(), String> {
+    blocking(move || win::system::set_bluetooth(on)).await?
+}
+
+#[tauri::command]
+fn power(action: String) -> Result<(), String> {
+    match action.as_str() {
+        "lock" => win::system::lock(),
+        "sleep" => win::system::sleep(),
+        "restart" => {
+            win::taskbar::set_visible(true);
+            win::system::restart()
+        }
+        "shutdown" => {
+            win::taskbar::set_visible(true);
+            win::system::shutdown()
+        }
+        _ => return Err("action inconnue".into()),
+    }
+    Ok(())
+}
+
+/// Ouvre une page des Paramètres Windows ou un outil système (ms-settings:, ms-screenclip:…).
+#[tauri::command]
+fn open_uri(uri: String) -> Result<(), String> {
+    if !uri.starts_with("ms-") {
+        return Err("adresse refusée".into());
+    }
+    apps::launch(&uri, "")
 }
 
 #[tauri::command]
@@ -208,6 +321,7 @@ fn spawn_watcher(app: AppHandle) {
         let own_pid = std::process::id();
         let mut ignoring: Option<bool> = None;
         let mut tick: u32 = 0;
+        let mut was_down = false;
         loop {
             std::thread::sleep(Duration::from_millis(16));
             let Some(dock) = app.get_webview_window("dock") else {
@@ -226,6 +340,13 @@ fn spawn_watcher(app: AppHandle) {
                 }
                 ignoring = Some(!inside);
             }
+
+            // Un clic hors du dock (qui traverse vers une autre fenêtre) ferme les menus.
+            let down = apps::mouse_button_down();
+            if down && !was_down && !inside {
+                let _ = app.emit_to("dock", "outside-click", ());
+            }
+            was_down = down;
 
             let fg = apps::foreground_window();
             if fg != 0 && apps::pid_of_window(fg) != own_pid {
@@ -261,16 +382,17 @@ fn main() {
                 icon_cache: Mutex::new(HashMap::new()),
             });
 
-            let glass = app.get_webview_window("glass").expect("fenêtre verre");
             let dock = app.get_webview_window("dock").expect("fenêtre dock");
-
-            glass.set_ignore_cursor_events(true)?;
-            if let Some(h) = win::window_hwnd(&glass) {
-                win::glass::disable_system_corners(h);
-            }
-            let tint = Some((24, 24, 28, 70));
-            if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
-                let _ = window_vibrancy::apply_blur(&glass, tint);
+            for label in GLASS_WINDOWS {
+                let glass = app.get_webview_window(label).expect("fenêtre verre");
+                glass.set_ignore_cursor_events(true)?;
+                if let Some(h) = win::window_hwnd(&glass) {
+                    win::glass::disable_system_corners(h);
+                }
+                let tint = Some((24, 24, 28, 70));
+                if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
+                    let _ = window_vibrancy::apply_blur(&glass, tint);
+                }
             }
 
             place_dock(&dock)?;
@@ -289,7 +411,19 @@ fn main() {
             get_foreground,
             focus_window,
             close_windows,
-            set_panel_rect,
+            set_glass,
+            control_state,
+            get_brightness,
+            set_brightness,
+            set_volume,
+            set_muted,
+            set_output_device,
+            app_volumes,
+            set_app_volume,
+            media_control,
+            set_bluetooth,
+            power,
+            open_uri,
             set_hit_rect,
             quit,
         ])
