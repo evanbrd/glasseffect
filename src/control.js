@@ -116,6 +116,8 @@ function placeControl() {
 
 async function openControl() {
   if (menuOpen) closeMenu();
+  if (typeof closeLauncher === "function") closeLauncher();
+  if (typeof closeCalendar === "function") closeCalendar();
   unmagnify();
   ccOpen = true;
   $cc.hidden = false;

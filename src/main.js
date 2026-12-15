@@ -280,6 +280,7 @@ listen("outside-click", () => {
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
   if (typeof closeLauncher === "function") closeLauncher();
+  if (typeof closeCalendar === "function") closeCalendar();
 });
 
 // ---------- Position du verre et zone cliquable ----------
@@ -305,6 +306,7 @@ function reportLayout() {
     const popup =
       (typeof controlRect === "function" && controlRect()) ||
       (typeof launcherRect === "function" && launcherRect()) ||
+      (typeof calendarRect === "function" && calendarRect()) ||
       null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {
