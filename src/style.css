@@ -746,3 +746,46 @@ body.tucked #dock, body.tucked #live {
   transform: translateY(calc(100% + var(--bottom) + 16px));
   opacity: 0;
 }
+
+/* ---------- Verre plus visible ----------
+   Le flou vient de Windows (fenêtres « verre » sous le dock). Ici : un voile clair,
+   un liseré lumineux qui accroche la lumière en haut à gauche et en bas à droite,
+   et une ombre douce pour détacher le verre du fond. */
+
+#panel, #live, #cc, #launcher, #calendar, #settings, #player {
+  background:
+    radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.03) 70%, rgba(255, 255, 255, 0.1) 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    inset 0 -10px 24px rgba(255, 255, 255, 0.05),
+    0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0.12) 30%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.12) 75%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+body.light #panel, body.light #live, body.light #cc, body.light #launcher,
+body.light #calendar, body.light #settings, body.light #player {
+  background:
+    radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.28) 100%);
+}

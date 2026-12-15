@@ -214,19 +214,19 @@ fn set_glass(
     Ok(())
 }
 
-/// Teinte du verre : sombre ou clair.
+/// Teinte du verre : sombre ou clair. Le flou lui-même vient de Windows.
 fn apply_theme(app: &AppHandle, theme: &str) {
-    let tint = if theme == "light" {
-        Some((235, 235, 240, 60))
-    } else {
-        Some((24, 24, 28, 70))
-    };
     let dark = theme != "light";
+    // Couleur ABGR : voile très léger pour que le verre reste bien transparent.
+    let clear_tint: u32 = if dark { 0x26_14_14_14 } else { 0x22_fa_fa_fa };
+    let tint = if dark { Some((24, 24, 28, 40)) } else { Some((235, 235, 240, 35)) };
     for label in GLASS_WINDOWS {
         if let Some(glass) = app.get_window(label) {
-            // Sur Windows 11, la teinte de l'acrylique suit le mode sombre/clair de la fenêtre.
             let _ = glass.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
-            if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
+            let clear = win::plain_hwnd(&glass)
+                .map(|h| win::glass::set_clear_blur(h, clear_tint))
+                .unwrap_or(false);
+            if !clear && window_vibrancy::apply_acrylic(&glass, tint).is_err() {
                 let _ = window_vibrancy::apply_blur(&glass, tint);
             }
         }

@@ -51,27 +51,27 @@ pub fn set_visible(visible: bool) {
 // de flouter l'arrière-plan des fenêtres de la barre des tâches.
 
 #[repr(C)]
-struct AccentPolicy {
-    state: u32,
-    flags: u32,
-    gradient_color: u32,
-    animation_id: u32,
+pub(crate) struct AccentPolicy {
+    pub state: u32,
+    pub flags: u32,
+    pub gradient_color: u32,
+    pub animation_id: u32,
 }
 
 #[repr(C)]
-struct CompositionData {
-    attribute: u32,
-    data: *mut core::ffi::c_void,
-    size: usize,
+pub(crate) struct CompositionData {
+    pub attribute: u32,
+    pub data: *mut core::ffi::c_void,
+    pub size: usize,
 }
 
-type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> i32;
+pub(crate) type SetWindowCompositionAttribute = unsafe extern "system" fn(HWND, *mut CompositionData) -> i32;
 
-const WCA_ACCENT_POLICY: u32 = 19;
+pub(crate) const WCA_ACCENT_POLICY: u32 = 19;
 const ACCENT_DISABLED: u32 = 0;
 const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 
-fn swca() -> Option<SetWindowCompositionAttribute> {
+pub(crate) fn swca() -> Option<SetWindowCompositionAttribute> {
     use windows::core::s;
     use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     unsafe {
