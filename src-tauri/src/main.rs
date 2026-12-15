@@ -6,9 +6,9 @@ mod win;
 use config::Config;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{
     AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewWindow,
 };
@@ -46,8 +46,10 @@ struct AppState {
     config: Mutex<Config>,
     /// Zone du dock qui doit recevoir la souris ; ailleurs, les clics traversent.
     hit_rect: Mutex<Option<ScreenRect>>,
-    /// Dernière fenêtre au premier plan qui n'est pas le dock.
-    last_foreground: AtomicIsize,
+    /// Un menu est ouvert : on surveille les clics ailleurs plus souvent.
+    popup_open: AtomicBool,
+    /// Dock caché (une app est en plein écran).
+    hidden: AtomicBool,
     icon_cache: Mutex<HashMap<String, String>>,
     /// Liste des apps du menu, gardée quelques secondes.
     app_list: Mutex<Option<(std::time::Instant, Vec<win::launcher::AppEntry>)>>,
@@ -94,7 +96,7 @@ async fn get_icon(state: State<'_, AppState>, path: String) -> Result<String, St
         return Ok(url.clone());
     }
     let p = path.clone();
-    let url = tauri::async_runtime::spawn_blocking(move || win::icons::icon_data_url(&p, 128))
+    let url = tauri::async_runtime::spawn_blocking(move || win::icons::icon_data_url(&p, 96))
         .await
         .map_err(|e| e.to_string())??;
     state.icon_cache.lock().unwrap().insert(path, url.clone());
@@ -115,8 +117,8 @@ fn launch(path: String, args: Option<String>) -> Result<(), String> {
 
 /// Clic sur l'icône d'une app ouverte : la ramène devant, ou la réduit si elle y est déjà.
 #[tauri::command]
-fn activate_app(state: State<AppState>, hwnds: Vec<isize>) {
-    let fg = state.last_foreground.load(Ordering::Relaxed);
+fn activate_app(hwnds: Vec<isize>) {
+    let fg = win::events::foreground();
     let in_front = hwnds.contains(&fg) && !apps::is_minimized(fg);
     if in_front {
         if hwnds.len() > 1 {
@@ -125,29 +127,29 @@ fn activate_app(state: State<AppState>, hwnds: Vec<isize>) {
             let next = hwnds[(i + 1) % hwnds.len()];
             if next != fg {
                 apps::focus(next);
-                state.last_foreground.store(next, Ordering::Relaxed);
+                win::events::set_foreground(next);
                 return;
             }
         }
         for &h in &hwnds {
             apps::minimize(h);
         }
-        state.last_foreground.store(0, Ordering::Relaxed);
+        win::events::set_foreground(0);
     } else if let Some(&first) = hwnds.first() {
         apps::focus(first);
-        state.last_foreground.store(first, Ordering::Relaxed);
+        win::events::set_foreground(first);
     }
 }
 
 #[tauri::command]
-fn get_foreground(state: State<AppState>) -> isize {
-    state.last_foreground.load(Ordering::Relaxed)
+fn get_foreground() -> isize {
+    win::events::foreground()
 }
 
 #[tauri::command]
-fn focus_window(state: State<AppState>, hwnd: isize) {
+fn focus_window(hwnd: isize) {
     apps::focus(hwnd);
-    state.last_foreground.store(hwnd, Ordering::Relaxed);
+    win::events::set_foreground(hwnd);
 }
 
 #[tauri::command]
@@ -159,13 +161,22 @@ fn close_windows(hwnds: Vec<isize>) {
 
 /// L'interface donne la place d'un panneau (dock ou menu) : on y colle un verre.
 #[tauri::command]
-fn set_glass(app: AppHandle, label: String, rect: Option<CssRect>, radius: f64) -> Result<(), String> {
+fn set_glass(
+    app: AppHandle,
+    state: State<AppState>,
+    label: String,
+    rect: Option<CssRect>,
+    radius: f64,
+) -> Result<(), String> {
     if !GLASS_WINDOWS.contains(&label.as_str()) {
         return Err("verre inconnu".into());
     }
+    if state.hidden.load(Ordering::Relaxed) {
+        return Ok(());
+    }
     let dock = app.get_webview_window("dock").ok_or("dock absent")?;
-    let glass = app.get_webview_window(&label).ok_or("verre absent")?;
-    let (Some(gh), Some(dh)) = (win::window_hwnd(&glass), win::window_hwnd(&dock)) else {
+    let glass = app.get_window(&label).ok_or("verre absent")?;
+    let (Some(gh), Some(dh)) = (win::plain_hwnd(&glass), win::window_hwnd(&dock)) else {
         return Err("fenêtre introuvable".into());
     };
     match rect {
@@ -186,8 +197,11 @@ fn apply_theme(app: &AppHandle, theme: &str) {
     } else {
         Some((24, 24, 28, 70))
     };
+    let dark = theme != "light";
     for label in GLASS_WINDOWS {
-        if let Some(glass) = app.get_webview_window(label) {
+        if let Some(glass) = app.get_window(label) {
+            // Sur Windows 11, la teinte de l'acrylique suit le mode sombre/clair de la fenêtre.
+            let _ = glass.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
             if window_vibrancy::apply_acrylic(&glass, tint).is_err() {
                 let _ = window_vibrancy::apply_blur(&glass, tint);
             }
@@ -341,7 +355,8 @@ fn open_uri(uri: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>) {
+fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>, popup: Option<bool>) {
+    state.popup_open.store(popup.unwrap_or(false), Ordering::Relaxed);
     let dock = app.get_webview_window("dock");
     let r = match (dock, rect) {
         (Some(d), Some(r)) => to_screen(&d, r),
@@ -376,25 +391,33 @@ fn place_dock(dock: &WebviewWindow) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Fil de fond : laisse passer les clics hors du dock, retient la fenêtre active
-/// et recache la barre des tâches si l'Explorateur la fait revenir.
+/// Fil de fond : laisse passer les clics hors du dock, prévient l'interface quand
+/// les fenêtres changent, cache le dock en plein écran et recache la barre des tâches.
+/// Il dort plus longtemps quand la souris est loin du dock, pour consommer le moins possible.
 fn spawn_watcher(app: AppHandle) {
     std::thread::spawn(move || {
-        let own_pid = std::process::id();
         let mut ignoring: Option<bool> = None;
-        let mut tick: u32 = 0;
         let mut was_down = false;
+        let mut pending_windows = false;
+        let mut last_emit = Instant::now();
+        let mut last_taskbar = Instant::now();
+        let mut last_fullscreen_check = Instant::now();
         loop {
-            std::thread::sleep(Duration::from_millis(16));
             let Some(dock) = app.get_webview_window("dock") else {
+                std::thread::sleep(Duration::from_millis(200));
                 continue;
             };
             let state = app.state::<AppState>();
+            let hidden = state.hidden.load(Ordering::Relaxed);
+            let cursor = apps::cursor_pos();
+            let hit = *state.hit_rect.lock().unwrap();
+            let popup = state.popup_open.load(Ordering::Relaxed);
 
-            let inside = match (apps::cursor_pos(), *state.hit_rect.lock().unwrap()) {
-                (Some(p), Some(r)) => r.contains(p),
-                _ => false,
-            };
+            let inside = !hidden
+                && match (cursor, hit) {
+                    (Some(p), Some(r)) => r.contains(p),
+                    _ => false,
+                };
             if ignoring != Some(!inside) {
                 let _ = dock.set_ignore_cursor_events(!inside);
                 if !inside {
@@ -404,23 +427,80 @@ fn spawn_watcher(app: AppHandle) {
             }
 
             // Un clic hors du dock (qui traverse vers une autre fenêtre) ferme les menus.
-            let down = apps::mouse_button_down();
-            if down && !was_down && !inside {
-                let _ = app.emit_to("dock", "outside-click", ());
+            if popup {
+                let down = apps::mouse_button_down();
+                if down && !was_down && !inside {
+                    let _ = app.emit_to("dock", "outside-click", ());
+                }
+                was_down = down;
+            } else {
+                was_down = false;
             }
-            was_down = down;
 
-            let fg = apps::foreground_window();
-            if fg != 0 && apps::pid_of_window(fg) != own_pid {
-                state.last_foreground.store(fg, Ordering::Relaxed);
+            // Fenêtres ouvertes/fermées : l'interface relit la liste, au plus ~8 fois par seconde.
+            pending_windows |= win::events::take_windows_changed();
+            if pending_windows && !hidden && last_emit.elapsed() >= Duration::from_millis(120) {
+                let _ = app.emit_to("dock", "windows-changed", ());
+                pending_windows = false;
+                last_emit = Instant::now();
             }
 
-            tick = tick.wrapping_add(1);
-            if tick % 120 == 0 && state.config.lock().unwrap().hide_taskbar {
-                win::taskbar::set_visible(false);
+            // Jeu ou vidéo en plein écran : le dock s'efface.
+            let fg_changed = win::events::take_foreground_changed();
+            if fg_changed || last_fullscreen_check.elapsed() >= Duration::from_secs(1) {
+                last_fullscreen_check = Instant::now();
+                let fullscreen = win::is_fullscreen(win::events::foreground());
+                if fullscreen != hidden {
+                    set_dock_hidden(&app, fullscreen);
+                }
             }
+
+            if last_taskbar.elapsed() >= Duration::from_secs(2) {
+                last_taskbar = Instant::now();
+                if state.config.lock().unwrap().hide_taskbar {
+                    win::taskbar::set_visible(false);
+                }
+            }
+
+            let near = match (cursor, hit) {
+                (Some((x, y)), Some(r)) => {
+                    let m = 150;
+                    x >= r.x - m && x < r.x + r.w + m && y >= r.y - m && y < r.y + r.h + m
+                }
+                _ => false,
+            };
+            let wait = if hidden {
+                250
+            } else if inside || near || popup {
+                16
+            } else {
+                100
+            };
+            std::thread::sleep(Duration::from_millis(wait));
         }
     });
+}
+
+fn set_dock_hidden(app: &AppHandle, hide: bool) {
+    let state = app.state::<AppState>();
+    state.hidden.store(hide, Ordering::Relaxed);
+    if let Some(dock) = app.get_webview_window("dock") {
+        if hide {
+            let _ = dock.hide();
+        } else {
+            let _ = dock.show();
+        }
+    }
+    if hide {
+        for label in GLASS_WINDOWS {
+            if let Some(h) = app.get_window(label).as_ref().and_then(win::plain_hwnd) {
+                win::glass::hide(h);
+            }
+        }
+    } else {
+        // L'interface replace son verre.
+        let _ = app.emit_to("dock", "dock-shown", ());
+    }
 }
 
 fn main() {
@@ -442,16 +522,29 @@ fn main() {
             app.manage(AppState {
                 config: Mutex::new(config),
                 hit_rect: Mutex::new(None),
-                last_foreground: AtomicIsize::new(0),
+                popup_open: AtomicBool::new(false),
+                hidden: AtomicBool::new(false),
                 icon_cache: Mutex::new(HashMap::new()),
                 app_list: Mutex::new(None),
             });
 
             let dock = app.get_webview_window("dock").expect("fenêtre dock");
+            // Le verre n'a besoin que d'une fenêtre floutée : pas de vue web, donc peu de mémoire.
             for label in GLASS_WINDOWS {
-                let glass = app.get_webview_window(label).expect("fenêtre verre");
+                let glass = tauri::window::WindowBuilder::new(app, label)
+                    .title("GlassEffect verre")
+                    .transparent(true)
+                    .decorations(false)
+                    .shadow(false)
+                    .always_on_top(true)
+                    .skip_taskbar(true)
+                    .resizable(false)
+                    .focused(false)
+                    .visible(false)
+                    .inner_size(10.0, 10.0)
+                    .build()?;
                 glass.set_ignore_cursor_events(true)?;
-                if let Some(h) = win::window_hwnd(&glass) {
+                if let Some(h) = win::plain_hwnd(&glass) {
                     win::glass::disable_system_corners(h);
                 }
             }
@@ -463,6 +556,7 @@ fn main() {
                 let _ = handle.emit_to("dock", "toggle-launcher", ());
             });
 
+            win::events::set_foreground(apps::foreground_window());
             place_dock(&dock)?;
             dock.show()?;
             spawn_watcher(app.handle().clone());

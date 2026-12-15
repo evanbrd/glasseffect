@@ -23,11 +23,18 @@ pub struct Media {
 /// La pochette ne change qu'avec le morceau : on la garde en mémoire.
 static COVER: Mutex<Option<(String, Option<String>)>> = Mutex::new(None);
 
+/// Le gestionnaire média de Windows, créé une seule fois.
+static MANAGER: Mutex<Option<Manager>> = Mutex::new(None);
+
 fn session() -> windows::core::Result<Session> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
     }
-    Manager::RequestAsync()?.get()?.GetCurrentSession()
+    let mut m = MANAGER.lock().unwrap();
+    if m.is_none() {
+        *m = Some(Manager::RequestAsync()?.get()?);
+    }
+    m.as_ref().unwrap().GetCurrentSession()
 }
 
 fn read_cover(

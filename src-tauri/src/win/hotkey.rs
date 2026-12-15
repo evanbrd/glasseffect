@@ -71,13 +71,13 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
     CallNextHookEx(None, code, wparam, lparam)
 }
 
-/// Installe le crochet clavier sur son propre fil (il lui faut une boucle de messages).
+/// Installe le crochet clavier et les événements de fenêtres sur un fil à part
+/// (il leur faut une boucle de messages).
 pub fn install(on_win_key: impl Fn() + Send + Sync + 'static) {
     let _ = CALLBACK.set(Box::new(on_win_key));
     std::thread::spawn(|| unsafe {
-        let Ok(_hook) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) else {
-            return;
-        };
+        let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        super::events::install();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);

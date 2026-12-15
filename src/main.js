@@ -271,6 +271,12 @@ document.addEventListener("mousemove", (e) => {
   }
 });
 
+// Retour après un plein écran : on replace tout le verre.
+listen("dock-shown", () => {
+  lastPanel = lastHit = lastPopup = lastLive = "";
+  reportLayout();
+});
+
 listen("pointer-left", () => {
   if (hovering) unmagnify();
 });
@@ -339,10 +345,10 @@ function reportLayout() {
       top = Math.min(top, m.top);
     }
     const hit = { x: left, y: top, width: right - left, height: bottom - top };
-    const hk = JSON.stringify(hit);
+    const hk = JSON.stringify(hit) + (!!popup || menuOpen);
     if (hk !== lastHit) {
       lastHit = hk;
-      invoke("set_hit_rect", { rect: hit }).catch(console.error);
+      invoke("set_hit_rect", { rect: hit, popup: !!popup || menuOpen }).catch(console.error);
     }
   });
 }
@@ -480,7 +486,10 @@ async function init() {
   document.documentElement.style.setProperty("--icon", config.icon_size + "px");
   document.body.classList.toggle("light", config.theme === "light");
   await refresh();
-  setInterval(refresh, 1000);
+  // Windows prévient le dock quand une fenêtre s'ouvre, se ferme ou passe devant :
+  // pas besoin de vérifier sans arrêt. Un contrôle lent reste là par sécurité.
+  listen("windows-changed", refresh);
+  setInterval(refresh, 10000);
 }
 
 init();

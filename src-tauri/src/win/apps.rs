@@ -300,9 +300,6 @@ pub fn close(hwnd: isize) {
     }
 }
 
-pub fn pid_of_window(hwnd: isize) -> u32 {
-    window_pid(hwnd_from_raw(hwnd))
-}
 
 pub fn is_minimized(hwnd: isize) -> bool {
     unsafe { IsIconic(hwnd_from_raw(hwnd)).as_bool() }

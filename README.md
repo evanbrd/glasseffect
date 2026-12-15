@@ -29,6 +29,15 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
 
 Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
 
+## Consommation
+
+Le dock est fait pour se faire oublier :
+- une seule vue web (l'interface) ; les trois verres sont de simples fenêtres floutées par Windows ;
+- la liste des fenêtres est mise à jour quand Windows signale un changement, pas en boucle ;
+- la souris n'est surveillée finement que près du dock ;
+- en plein écran (jeu, vidéo), le dock se cache et se met en veille ;
+- pas d'animation en continu, rien qui tourne en arrière-plan quand les menus sont fermés.
+
 ## Installer sans rien compiler
 
 Chaque push lance l'action **Build Windows** sur GitHub. Ouvre la dernière exécution dans l'onglet

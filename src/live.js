@@ -68,4 +68,4 @@ new ResizeObserver(() => {
 }).observe($panel);
 
 refreshLive();
-setInterval(refreshLive, 2000);
+setInterval(refreshLive, 3000);
