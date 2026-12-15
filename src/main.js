@@ -289,6 +289,7 @@ let layoutQueued = false;
 let lastPanel = "";
 let lastHit = "";
 let lastPopup = "";
+let lastLive = "";
 
 function reportLayout() {
   if (layoutQueued || !config) return;
@@ -314,6 +315,13 @@ function reportLayout() {
       invoke("set_glass", { label: "glass-popup", rect: popup, radius: 20 }).catch(console.error);
     }
 
+    const live = typeof liveRect === "function" ? liveRect() : null;
+    const lk = JSON.stringify(live);
+    if (lk !== lastLive) {
+      lastLive = lk;
+      invoke("set_glass", { label: "glass-live", rect: live, radius: live ? live.height / 2 : 0 }).catch(console.error);
+    }
+
     const z = hoverZone();
     let left = z.left;
     let top = hovering ? z.top : r.top;
@@ -322,6 +330,7 @@ function reportLayout() {
     const extra = [];
     if (menuOpen) extra.push($menu.getBoundingClientRect());
     if (popup) extra.push({ left: popup.x, right: popup.x + popup.width, top: popup.y });
+    if (live) extra.push({ left: live.x, right: live.x + live.width, top: live.y });
     for (const m of extra) {
       left = Math.min(left, m.left);
       right = Math.max(right, m.right);

@@ -2,6 +2,6 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions du dock",
-  "windows": ["dock", "glass-dock", "glass-popup"],
+  "windows": ["dock", "glass-dock", "glass-popup", "glass-live"],
   "permissions": ["core:default"]
 }

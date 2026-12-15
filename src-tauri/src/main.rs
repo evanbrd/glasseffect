@@ -18,7 +18,7 @@ use win::apps::{self, WindowInfo};
 /// Elle laisse de la place au-dessus du panneau pour la loupe et les menus.
 const DOCK_STRIP_HEIGHT: f64 = 720.0;
 
-const GLASS_WINDOWS: [&str; 2] = ["glass-dock", "glass-popup"];
+const GLASS_WINDOWS: [&str; 3] = ["glass-dock", "glass-popup", "glass-live"];
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 struct CssRect {
@@ -237,6 +237,11 @@ async fn control_state() -> Result<ControlState, String> {
 }
 
 #[tauri::command]
+async fn media_state() -> Result<Option<win::media::Media>, String> {
+    blocking(win::media::current).await
+}
+
+#[tauri::command]
 async fn get_brightness() -> Result<Option<u32>, String> {
     blocking(win::system::brightness).await
 }
@@ -451,6 +456,7 @@ fn main() {
             close_windows,
             set_glass,
             control_state,
+            media_state,
             get_brightness,
             set_brightness,
             set_volume,

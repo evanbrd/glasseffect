@@ -20,6 +20,8 @@ Un dock en verre pour Windows 11, qui remplace la barre des tâches. Projet pers
   capture d'écran, Paramètres, verrouiller, veille, redémarrer et éteindre (avec confirmation).
 - Calendrier au clic sur l'horloge : mois précédent/suivant (flèches ou molette),
   numéros de semaine, clic sur le mois pour revenir à aujourd'hui.
+- Musique à gauche du dock : pastille de verre avec pochette (qui tourne pendant la lecture),
+  titre, artiste, précédent / lecture-pause / suivant. Marche avec Spotify, les navigateurs, etc.
 - La barre des tâches Windows est cachée tant que le dock tourne et revient quand on le quitte.
 
 Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
@@ -48,5 +50,4 @@ npm run build   # crée l'installeur dans src-tauri\target\release\bundle\nsis
 
 ## Prochaines étapes
 
-1. Musique à côté du dock.
-2. Page de réglages et premier lancement guidé.
+1. Page de réglages et premier lancement guidé.

@@ -42,6 +42,22 @@
         "dragDropEnabled": false
       },
       {
+        "label": "glass-live",
+        "url": "glass.html",
+        "title": "GlassEffect live",
+        "width": 10,
+        "height": 10,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "focus": false,
+        "visible": false,
+        "dragDropEnabled": false
+      },
+      {
         "label": "dock",
         "url": "index.html",
         "title": "GlassEffect",

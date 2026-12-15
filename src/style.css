@@ -525,3 +525,47 @@ input[type="range"]::-webkit-slider-thumb {
 .cal-day.weekend { opacity: 0.8; }
 .cal-day.other { opacity: 0.3; }
 .cal-day.today { background: #3b82f6; font-weight: 700; opacity: 1; }
+
+/* ---------- Musique à côté du dock ---------- */
+
+#live {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 300px;
+  padding: 0 8px 0 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.07));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+}
+#live[hidden] { display: none; }
+.live-cover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+}
+.live-cover svg { width: 18px; height: 18px; }
+#live.playing .live-cover { animation: spin 12s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.live-text { display: flex; flex-direction: column; min-width: 0; max-width: 140px; line-height: 1.25; }
+.live-text b, .live-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.live-text small { opacity: 0.7; }
+.live-btns { display: flex; }
+.live-btns button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+}
+.live-btns button:hover { background: rgba(255, 255, 255, 0.14); }
+.live-btns svg { width: 14px; height: 14px; }
