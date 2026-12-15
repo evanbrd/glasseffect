@@ -384,3 +384,99 @@ input[type="range"]::-webkit-slider-thumb {
 .cc-bottom button.confirming { background: #dc2626; }
 .cc-hint { text-align: center; font-size: 12px; opacity: 0.85; margin-top: -4px; }
 .cc-hint[hidden] { display: none; }
+
+/* ---------- Bouton et menu des apps ---------- */
+
+#left { display: flex; align-items: flex-end; height: var(--icon); }
+.launcher-btn {
+  display: grid;
+  place-items: center;
+  width: var(--icon);
+  height: var(--icon);
+  border: 0;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+.launcher-btn svg { width: 55%; height: 55%; }
+.launcher-btn:hover, .launcher-btn.active { background: rgba(255, 255, 255, 0.2); }
+
+#menu { z-index: 10; }
+
+#launcher {
+  position: absolute;
+  width: 640px;
+  height: min(540px, calc(100vh - 110px));
+  padding: 16px;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+#launcher[hidden] { display: none; }
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  height: 42px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.search-icon { display: grid; opacity: 0.7; }
+.search-icon svg { width: 18px; height: 18px; }
+#search {
+  flex: 1;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+#search::placeholder { color: rgba(255, 255, 255, 0.5); }
+
+#grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-auto-rows: max-content;
+  gap: 4px;
+  padding-right: 2px;
+}
+#grid::-webkit-scrollbar { width: 6px; }
+#grid::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: default;
+}
+.app.selected { background: rgba(255, 255, 255, 0.14); }
+.app img { width: 44px; height: 44px; object-fit: contain; }
+.app span {
+  width: 100%;
+  text-align: center;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+#launcher-empty { text-align: center; opacity: 0.6; padding: 40px 0; }
+#launcher-empty[hidden] { display: none; }

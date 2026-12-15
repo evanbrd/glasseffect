@@ -10,6 +10,7 @@ const SEPARATOR_WIDTH = 5; // 1px + 2 × 2px de marge
 const $panel = document.getElementById("panel");
 const $items = document.getElementById("items");
 const $tray = document.getElementById("tray");
+const $left = document.getElementById("left");
 const $menu = document.getElementById("menu");
 
 let config = null;
@@ -221,8 +222,9 @@ function magnify(clientX) {
     return center;
   });
   const trayWidth = $tray.offsetWidth + SEPARATOR_WIDTH + GAP * 2;
-  const baseWidth = x - GAP + PAD * 2 + trayWidth;
-  const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD);
+  const leftWidth = $left.offsetWidth + GAP;
+  const baseWidth = x - GAP + PAD * 2 + trayWidth + leftWidth;
+  const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD + leftWidth);
   const range = s * 2.6;
   const max = config.magnification;
   children.forEach((c, i) => {
@@ -277,6 +279,7 @@ listen("pointer-left", () => {
 listen("outside-click", () => {
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
+  if (typeof closeLauncher === "function") closeLauncher();
 });
 
 // ---------- Position du verre et zone cliquable ----------
@@ -299,7 +302,10 @@ function reportLayout() {
       invoke("set_glass", { label: "glass-dock", rect: panel, radius: RADIUS }).catch(console.error);
     }
 
-    const popup = typeof controlRect === "function" ? controlRect() : null;
+    const popup =
+      (typeof controlRect === "function" && controlRect()) ||
+      (typeof launcherRect === "function" && launcherRect()) ||
+      null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {
       lastPopup = ck;
@@ -330,7 +336,7 @@ function reportLayout() {
 
 // ---------- Menus ----------
 
-function openMenu(entries, anchorX) {
+function openMenu(entries, anchorX, anchorY) {
   $menu.replaceChildren();
   for (const e of entries) {
     if (e === "-") {
@@ -352,7 +358,7 @@ function openMenu(entries, anchorX) {
     }
   }
   unmagnify();
-  if (typeof closeControl === "function") closeControl();
+  if (anchorY == null && typeof closeControl === "function") closeControl();
   menuOpen = true;
   document.body.classList.add("menu-open");
   $menu.hidden = false;
@@ -360,7 +366,8 @@ function openMenu(entries, anchorX) {
   const p = $panel.getBoundingClientRect();
   const left = Math.max(8, Math.min(anchorX - m.width / 2, window.innerWidth - m.width - 8));
   $menu.style.left = left + "px";
-  $menu.style.top = Math.max(8, p.top - m.height - 12) + "px";
+  const top = anchorY != null ? Math.min(anchorY, window.innerHeight - m.height - 8) : p.top - m.height - 12;
+  $menu.style.top = Math.max(8, top) + "px";
   reportLayout();
 }
 
@@ -412,6 +419,7 @@ function openItemMenu(el) {
 $panel.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (typeof closeControl === "function") closeControl();
+  if (typeof closeLauncher === "function") closeLauncher();
   openMenu(
     [
       { title: "GlassEffect" },
@@ -419,6 +427,15 @@ $panel.addEventListener("contextmenu", (e) => {
         label: config.hide_taskbar ? "Afficher la barre des tâches Windows" : "Cacher la barre des tâches Windows",
         action: () => {
           config.hide_taskbar = !config.hide_taskbar;
+          saveConfig();
+        },
+      },
+      {
+        label: config.win_key_launcher
+          ? "Touche Windows : ouvrir le menu Démarrer"
+          : "Touche Windows : ouvrir le menu des apps du dock",
+        action: () => {
+          config.win_key_launcher = !config.win_key_launcher;
           saveConfig();
         },
       },

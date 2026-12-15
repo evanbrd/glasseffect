@@ -8,6 +8,9 @@
   <body>
     <div id="dock">
       <div id="panel">
+        <div id="left">
+          <button id="launcher-btn" class="launcher-btn" title="Toutes les apps"></button>
+        </div>
         <div id="items"></div>
         <div class="separator"></div>
         <div id="tray">
@@ -18,8 +21,17 @@
     </div>
     <div id="menu" hidden></div>
     <div id="cc" hidden></div>
+    <div id="launcher" hidden>
+      <div class="search">
+        <span class="search-icon"></span>
+        <input id="search" type="text" placeholder="Rechercher une app" autocomplete="off" spellcheck="false" />
+      </div>
+      <div id="grid"></div>
+      <div id="launcher-empty" hidden>Aucune app trouvée</div>
+    </div>
     <script src="icons.js"></script>
     <script src="main.js"></script>
     <script src="control.js"></script>
+    <script src="launcher.js"></script>
   </body>
 </html>

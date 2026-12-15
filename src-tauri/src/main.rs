@@ -49,6 +49,8 @@ struct AppState {
     /// Dernière fenêtre au premier plan qui n'est pas le dock.
     last_foreground: AtomicIsize,
     icon_cache: Mutex<HashMap<String, String>>,
+    /// Liste des apps du menu, gardée quelques secondes.
+    app_list: Mutex<Option<(std::time::Instant, Vec<win::launcher::AppEntry>)>>,
 }
 
 fn to_screen(dock: &WebviewWindow, r: CssRect) -> Option<ScreenRect> {
@@ -72,6 +74,7 @@ fn get_config(state: State<AppState>) -> Config {
 #[tauri::command]
 fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result<(), String> {
     win::taskbar::set_visible(!config.hide_taskbar);
+    win::hotkey::set_enabled(config.win_key_launcher);
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
     Ok(())
@@ -173,6 +176,33 @@ fn set_glass(app: AppHandle, label: String, rect: Option<CssRect>, radius: f64) 
         None => win::glass::hide(gh),
     }
     Ok(())
+}
+
+// ---------- Menu des apps ----------
+
+#[tauri::command]
+async fn list_apps(state: State<'_, AppState>) -> Result<Vec<win::launcher::AppEntry>, String> {
+    if let Some((at, list)) = state.app_list.lock().unwrap().as_ref() {
+        if at.elapsed() < Duration::from_secs(30) {
+            return Ok(list.clone());
+        }
+    }
+    let list = blocking(|| win::launcher::list_apps().map_err(win_err)).await??;
+    *state.app_list.lock().unwrap() = Some((std::time::Instant::now(), list.clone()));
+    Ok(list)
+}
+
+#[tauri::command]
+fn launch_admin(path: String) -> Result<(), String> {
+    win::launcher::launch_as_admin(&path)
+}
+
+/// Donne le clavier au dock (pour taper dans la recherche).
+#[tauri::command]
+fn focus_dock(app: AppHandle) {
+    if let Some(h) = app.get_webview_window("dock").as_ref().and_then(win::window_hwnd) {
+        win::hotkey::force_foreground(h);
+    }
 }
 
 // ---------- Centre de contrôle ----------
@@ -372,6 +402,7 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let config = config::load(app.handle());
+            let config_win_key = config.win_key_launcher;
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
             }
@@ -380,6 +411,7 @@ fn main() {
                 hit_rect: Mutex::new(None),
                 last_foreground: AtomicIsize::new(0),
                 icon_cache: Mutex::new(HashMap::new()),
+                app_list: Mutex::new(None),
             });
 
             let dock = app.get_webview_window("dock").expect("fenêtre dock");
@@ -394,6 +426,12 @@ fn main() {
                     let _ = window_vibrancy::apply_blur(&glass, tint);
                 }
             }
+
+            let handle = app.handle().clone();
+            win::hotkey::set_enabled(config_win_key);
+            win::hotkey::install(move || {
+                let _ = handle.emit_to("dock", "toggle-launcher", ());
+            });
 
             place_dock(&dock)?;
             dock.show()?;
@@ -424,6 +462,9 @@ fn main() {
             set_bluetooth,
             power,
             open_uri,
+            list_apps,
+            launch_admin,
+            focus_dock,
             set_hit_rect,
             quit,
         ])

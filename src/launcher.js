@@ -1,0 +1,215 @@
+// Menu des apps : toutes les apps du PC, avec recherche et navigation au clavier.
+
+const $launcher = document.getElementById("launcher");
+const $launcherBtn = document.getElementById("launcher-btn");
+const $search = document.getElementById("search");
+const $grid = document.getElementById("grid");
+const $empty = document.getElementById("launcher-empty");
+$launcherBtn.innerHTML = ICONS.grid;
+$launcher.querySelector(".search-icon").innerHTML = ICONS.search;
+
+const COLUMNS = 6;
+let launcherOpen = false;
+let openedAt = 0;
+let allApps = [];
+let shown = [];
+let selected = 0;
+
+const fold = (s) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+
+function launcherRect() {
+  if (!launcherOpen) return null;
+  const r = $launcher.getBoundingClientRect();
+  return { x: r.left, y: r.top, width: r.width, height: r.height };
+}
+
+function placeLauncher() {
+  const p = $panel.getBoundingClientRect();
+  const w = $launcher.offsetWidth;
+  $launcher.style.left = Math.max(8, window.innerWidth / 2 - w / 2) + "px";
+  $launcher.style.bottom = window.innerHeight - p.top + 12 + "px";
+  reportLayout();
+}
+
+async function openLauncher() {
+  if (menuOpen) closeMenu();
+  if (typeof closeControl === "function") closeControl();
+  unmagnify();
+  launcherOpen = true;
+  openedAt = Date.now();
+  $launcher.hidden = false;
+  $launcherBtn.classList.add("active");
+  $search.value = "";
+  placeLauncher();
+  invoke("focus_dock").finally(() => $search.focus());
+  try {
+    allApps = await invoke("list_apps");
+  } catch (e) {
+    console.error(e);
+  }
+  filter();
+}
+
+function closeLauncher() {
+  if (!launcherOpen) return;
+  launcherOpen = false;
+  $launcher.hidden = true;
+  $launcherBtn.classList.remove("active");
+  reportLayout();
+}
+
+function toggleLauncher() {
+  launcherOpen ? closeLauncher() : openLauncher();
+}
+
+$launcherBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleLauncher();
+});
+listen("toggle-launcher", toggleLauncher);
+
+document.addEventListener("mousedown", (e) => {
+  if (!launcherOpen) return;
+  if ($launcher.contains(e.target) || $launcherBtn.contains(e.target) || $menu.contains(e.target)) return;
+  closeLauncher();
+});
+
+// Le dock perd le clavier (Alt+Tab, clic ailleurs) : on ferme.
+window.addEventListener("blur", () => {
+  if (launcherOpen && Date.now() - openedAt > 400) closeLauncher();
+});
+
+// ---------- Recherche ----------
+
+function filter() {
+  const q = fold($search.value.trim());
+  if (!q) {
+    shown = allApps;
+  } else {
+    shown = allApps
+      .map((a) => {
+        const n = fold(a.name);
+        let score = -1;
+        if (n.startsWith(q)) score = 0;
+        else if (n.split(/[\s\-_.]+/).some((w) => w.startsWith(q))) score = 1;
+        else if (n.includes(q)) score = 2;
+        return { a, score };
+      })
+      .filter((x) => x.score >= 0)
+      .sort((x, y) => x.score - y.score || x.a.name.localeCompare(y.a.name, "fr"))
+      .map((x) => x.a);
+  }
+  selected = 0;
+  renderGrid();
+}
+
+$search.addEventListener("input", filter);
+
+const iconObserver = new IntersectionObserver(
+  (entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const img = e.target;
+      iconObserver.unobserve(img);
+      loadIcon(img.dataset.path, img);
+    }
+  },
+  { root: $grid, rootMargin: "120px" }
+);
+
+function renderGrid() {
+  iconObserver.disconnect();
+  $grid.replaceChildren();
+  $empty.hidden = shown.length > 0 || allApps.length === 0;
+  shown.forEach((app, i) => {
+    const b = document.createElement("button");
+    b.className = "app" + (i === selected ? " selected" : "");
+    const img = document.createElement("img");
+    img.alt = "";
+    img.draggable = false;
+    img.dataset.path = app.id;
+    const name = document.createElement("span");
+    name.textContent = app.name;
+    b.append(img, name);
+    b.title = app.name;
+    b.addEventListener("click", () => launchApp(app));
+    b.addEventListener("mousemove", () => select(i, false));
+    b.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      appMenu(app, e.clientX, e.clientY);
+    });
+    $grid.append(b);
+    iconObserver.observe(img);
+  });
+  $grid.scrollTop = 0;
+}
+
+function select(i, scroll = true) {
+  if (!shown.length) return;
+  selected = Math.max(0, Math.min(shown.length - 1, i));
+  $grid.querySelectorAll(".app").forEach((el, j) => el.classList.toggle("selected", j === selected));
+  if (scroll) $grid.children[selected]?.scrollIntoView({ block: "nearest" });
+}
+
+$search.addEventListener("keydown", (e) => {
+  const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS };
+  if (e.key in moves) {
+    e.preventDefault();
+    select(selected + moves[e.key]);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (shown[selected]) launchApp(shown[selected], e.ctrlKey && e.shiftKey);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if ($search.value) {
+      $search.value = "";
+      filter();
+    } else {
+      closeLauncher();
+    }
+  }
+});
+
+// ---------- Actions ----------
+
+function launchApp(app, admin = false) {
+  closeLauncher();
+  const cmd = admin ? invoke("launch_admin", { path: app.id }) : invoke("launch", { path: app.id });
+  cmd.catch(console.error);
+  setTimeout(refresh, 800);
+}
+
+function appMenu(app, x, y) {
+  const key = (app.exe || app.id).toLowerCase();
+  const pinned = config.pinned.some((p) => norm(p.path) === key);
+  openMenu(
+    [
+      { title: app.name },
+      { label: "Ouvrir", action: () => launchApp(app) },
+      { label: "Exécuter en tant qu'administrateur", action: () => launchApp(app, true) },
+      "-",
+      pinned
+        ? {
+            label: "Retirer du dock",
+            action: () => {
+              config.pinned = config.pinned.filter((p) => norm(p.path) !== key);
+              saveConfig();
+            },
+          }
+        : {
+            label: "Garder dans le dock",
+            action: () => {
+              config.pinned.push({ name: app.name, path: app.exe || app.id, args: "" });
+              saveConfig();
+            },
+          },
+    ],
+    x,
+    y
+  );
+}

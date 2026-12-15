@@ -5,6 +5,8 @@ pub mod audio;
 pub mod media;
 pub mod system;
 pub mod glass;
+pub mod hotkey;
+pub mod launcher;
 pub mod icons;
 pub mod taskbar;
 

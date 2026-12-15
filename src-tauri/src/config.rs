@@ -25,6 +25,8 @@ pub struct Config {
     pub magnification: f64,
     /// Cacher la barre des tâches de Windows pendant que le dock tourne.
     pub hide_taskbar: bool,
+    /// La touche Windows seule ouvre le menu des apps du dock.
+    pub win_key_launcher: bool,
 }
 
 impl Default for Config {
@@ -34,6 +36,7 @@ impl Default for Config {
             icon_size: 48,
             magnification: 1.6,
             hide_taskbar: true,
+            win_key_launcher: true,
         }
     }
 }
