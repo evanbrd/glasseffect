@@ -416,6 +416,10 @@ document.addEventListener("mousemove", (e) => {
   if (inside) {
     if (!hovering) {
       hovering = true;
+      if (memLow) {
+        memLow = false;
+        invoke("set_memory_low", { low: false }).catch(() => {});
+      }
       $panel.classList.remove("settle");
     }
     magnify(e.clientX);
@@ -834,3 +838,17 @@ async function init() {
 }
 
 init();
+
+// ---------- Mémoire ----------
+// Au repos (souris loin, aucun menu), le moteur web libère ses caches.
+let memLow = false;
+let lastBusy = Date.now();
+setInterval(() => {
+  const busy = hovering || pointerInside || anyPopupOpen();
+  if (busy) lastBusy = Date.now();
+  const low = !busy && Date.now() - lastBusy > 8000;
+  if (low !== memLow) {
+    memLow = low;
+    invoke("set_memory_low", { low }).catch(() => {});
+  }
+}, 1000);

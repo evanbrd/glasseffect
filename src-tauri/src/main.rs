@@ -140,6 +140,31 @@ async fn app_name(path: String) -> String {
         .unwrap_or_default()
 }
 
+/// Mémoire de WebView2 : « basse » quand le dock est au repos (Windows libère les
+/// caches du moteur web), « normale » dès qu'un menu s'ouvre.
+#[tauri::command]
+fn set_memory_low(app: AppHandle, low: bool) {
+    let Some(dock) = app.get_webview_window("dock") else { return };
+    let _ = dock.with_webview(move |w| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core_wv::Interface;
+        unsafe {
+            if let Ok(core) = w.controller().CoreWebView2() {
+                if let Ok(v19) = core.cast::<ICoreWebView2_19>() {
+                    let _ = v19.SetMemoryUsageTargetLevel(if low {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                    } else {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                    });
+                }
+            }
+        }
+    });
+}
+
 #[tauri::command]
 async fn background_apps() -> Vec<apps::BackgroundApp> {
     tauri::async_runtime::spawn_blocking(apps::background_apps)
@@ -830,6 +855,7 @@ fn main() {
             set_autostart,
             set_hit_rect,
             background_apps,
+            set_memory_low,
             quit_background_app,
             quit,
         ])
