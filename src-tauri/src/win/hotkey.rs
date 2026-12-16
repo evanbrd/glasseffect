@@ -14,8 +14,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_SYSKEYUP,
 };
 
-/// Touche virtuelle non attribuée : l'envoyer « annule » l'ouverture du menu Démarrer.
-
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
 static OTHER_KEY: AtomicBool = AtomicBool::new(false);
@@ -26,7 +24,45 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
+/// Fil « travail » : il reçoit les messages du crochet et fait tout le travail,
+/// pour que le crochet clavier réponde toujours tout de suite (sinon Windows
+/// l'ignore pour cette touche et le menu Démarrer s'ouvre).
 static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// Moment (GetTickCount64) du dernier appui sur Windows qu'on a gardé pour nous.
+static LAST_WIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const WM_SCREENSHOT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
+
+fn now_ms() -> u64 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
+}
+
+/// Vrai si on vient de garder un appui sur Windows : si le menu Démarrer
+/// s'ouvre quand même juste après, c'est qu'il nous a échappé.
+pub fn take_recent_win() -> bool {
+    let last = LAST_WIN.load(Ordering::Relaxed);
+    if last != 0 && now_ms().saturating_sub(last) < 1500 {
+        LAST_WIN.store(0, Ordering::Relaxed);
+        return true;
+    }
+    false
+}
+
+pub fn take_recent_win_peek() -> bool {
+    let last = LAST_WIN.load(Ordering::Relaxed);
+    last != 0 && now_ms().saturating_sub(last) < 1500
+}
+
+/// Ferme le menu Démarrer (ou la recherche) avec Échap.
+pub fn dismiss_start() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VK_ESCAPE};
+    let inputs = [
+        key_input(VK_ESCAPE.0, 0, KEYBD_EVENT_FLAGS(0)),
+        key_input(VK_ESCAPE.0, 0, KEYEVENTF_KEYUP),
+    ];
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+}
 static WIN_VK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 const WM_WIN_ALONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
 const WM_REPLAY_COMBO: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
@@ -84,9 +120,7 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
             let shift = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
             let snip = kb.vkCode == b'S' as u32 && shift && WIN_DOWN.load(Ordering::Relaxed);
             if kb.vkCode == VK_SNAPSHOT.0 as u32 || snip {
-                if let Some(cb) = ON_SCREENSHOT.get() {
-                    cb();
-                }
+                post(WM_SCREENSHOT, WPARAM(0), LPARAM(0));
             }
         }
     }
@@ -105,6 +139,7 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
                 OTHER_KEY.store(false, Ordering::Relaxed);
                 WIN_VK.store(kb.vkCode, Ordering::Relaxed);
             }
+            LAST_WIN.store(now_ms(), Ordering::Relaxed);
             return LRESULT(1);
         }
         if !injected && is_win && up && WIN_DOWN.swap(false, Ordering::Relaxed) {
@@ -113,6 +148,7 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
                 return CallNextHookEx(None, code, wparam, lparam);
             }
             // Appui seul : Windows n'a rien vu, donc pas de menu Démarrer. On ouvre le nôtre.
+            LAST_WIN.store(now_ms(), Ordering::Relaxed);
             post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
             return LRESULT(1);
         }
@@ -137,25 +173,62 @@ pub fn install(
 ) {
     let _ = CALLBACK.set(Box::new(on_win_key));
     let _ = ON_SCREENSHOT.set(Box::new(on_screenshot));
-    std::thread::spawn(|| unsafe {
+    // Fil « travail » : événements de fenêtres + actions demandées par le crochet.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || unsafe {
         HOOK_THREAD.store(
             windows::Win32::System::Threading::GetCurrentThreadId(),
             Ordering::Relaxed,
         );
-        let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
         super::events::install();
         let mut msg = MSG::default();
+        // Crée la file de messages avant que le crochet ne poste dedans.
+        let _ = windows::Win32::UI::WindowsAndMessaging::PeekMessageW(
+            &mut msg,
+            None,
+            0,
+            0,
+            windows::Win32::UI::WindowsAndMessaging::PM_NOREMOVE,
+        );
+        let _ = tx.send(());
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.hwnd.is_invalid() && msg.message == WM_WIN_ALONE {
-                if let Some(cb) = CALLBACK.get() {
-                    cb();
+            if msg.hwnd.is_invalid() {
+                match msg.message {
+                    WM_WIN_ALONE => {
+                        if let Some(cb) = CALLBACK.get() {
+                            cb();
+                        }
+                        continue;
+                    }
+                    WM_REPLAY_COMBO => {
+                        replay_combo(msg.wParam, msg.lParam);
+                        continue;
+                    }
+                    WM_SCREENSHOT => {
+                        if let Some(cb) = ON_SCREENSHOT.get() {
+                            cb();
+                        }
+                        continue;
+                    }
+                    _ => {}
                 }
-                continue;
             }
-            if msg.hwnd.is_invalid() && msg.message == WM_REPLAY_COMBO {
-                replay_combo(msg.wParam, msg.lParam);
-                continue;
-            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+    let _ = rx.recv();
+
+    // Fil du crochet clavier : il ne fait rien d'autre, en priorité haute,
+    // pour répondre à Windows sans jamais le faire attendre.
+    std::thread::spawn(|| unsafe {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
+        };
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

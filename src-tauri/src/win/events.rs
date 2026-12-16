@@ -47,6 +47,13 @@ unsafe extern "system" fn on_event(
     if event == EVENT_SYSTEM_FOREGROUND {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        // Le menu Démarrer s'est ouvert juste après un appui sur Windows qu'on
+        // avait gardé (par ex. deux appuis rapides) : on le referme aussitôt.
+        if super::hotkey::take_recent_win_peek() && is_start_menu(pid) {
+            super::hotkey::take_recent_win();
+            super::hotkey::dismiss_start();
+            return;
+        }
         if pid != std::process::id() {
             FOREGROUND.store(hwnd.0 as isize, Ordering::Relaxed);
             FOREGROUND_CHANGED.store(true, Ordering::Relaxed);
@@ -58,6 +65,14 @@ unsafe extern "system" fn on_event(
     if GetAncestor(hwnd, GA_ROOT) == hwnd {
         WINDOWS_CHANGED.store(true, Ordering::Relaxed);
     }
+}
+
+fn is_start_menu(pid: u32) -> bool {
+    let Some(path) = super::apps::process_path(pid) else {
+        return false;
+    };
+    let exe = path.rsplit('\\').next().unwrap_or("").to_ascii_lowercase();
+    exe == "startmenuexperiencehost.exe" || exe == "searchhost.exe" || exe == "searchapp.exe"
 }
 
 /// À appeler sur un fil qui a une boucle de messages.
