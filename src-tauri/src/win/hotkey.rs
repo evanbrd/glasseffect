@@ -27,18 +27,27 @@ pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
 
-fn send_mask_key() {
-    let key = |flags| INPUT {
+static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const WM_WIN_ALONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
+
+/// Rejoue la fin de l'appui sur la touche Windows, précédée d'une touche « masque » :
+/// Windows croit alors à un raccourci et n'ouvre pas le menu Démarrer.
+fn replay_win_up(win_vk: u16) {
+    let key = |vk: VIRTUAL_KEY, flags| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: VK_MASK,
+                wVk: vk,
                 dwFlags: flags,
                 ..Default::default()
             },
         },
     };
-    let inputs = [key(Default::default()), key(KEYEVENTF_KEYUP)];
+    let inputs = [
+        key(VK_MASK, Default::default()),
+        key(VK_MASK, KEYEVENTF_KEYUP),
+        key(VIRTUAL_KEY(win_vk), KEYEVENTF_KEYUP),
+    ];
     unsafe {
         SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
     }
@@ -75,10 +84,15 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         } else if is_win && up && !injected {
             let alone = WIN_DOWN.swap(false, Ordering::Relaxed) && !OTHER_KEY.load(Ordering::Relaxed);
             if alone {
-                send_mask_key();
-                if let Some(cb) = CALLBACK.get() {
-                    cb();
-                }
+                // On garde pour nous ce relâchement : il sera rejoué (avec le masque)
+                // juste après, hors du crochet, par le fil du clavier.
+                let _ = windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
+                    HOOK_THREAD.load(Ordering::Relaxed),
+                    WM_WIN_ALONE,
+                    WPARAM(kb.vkCode as usize),
+                    LPARAM(0),
+                );
+                return LRESULT(1);
             }
         } else if down && WIN_DOWN.load(Ordering::Relaxed) && kb.vkCode != VK_MASK.0 as u32 {
             OTHER_KEY.store(true, Ordering::Relaxed);
@@ -96,10 +110,21 @@ pub fn install(
     let _ = CALLBACK.set(Box::new(on_win_key));
     let _ = ON_SCREENSHOT.set(Box::new(on_screenshot));
     std::thread::spawn(|| unsafe {
+        HOOK_THREAD.store(
+            windows::Win32::System::Threading::GetCurrentThreadId(),
+            Ordering::Relaxed,
+        );
         let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
         super::events::install();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.hwnd.is_invalid() && msg.message == WM_WIN_ALONE {
+                replay_win_up(msg.wParam.0 as u16);
+                if let Some(cb) = CALLBACK.get() {
+                    cb();
+                }
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
