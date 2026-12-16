@@ -327,6 +327,16 @@ fn launcher_keys(on: bool) {
     win::hotkey::set_capture(on);
 }
 
+#[tauri::command]
+fn winkey_remap_status() -> bool {
+    win::remap::is_set()
+}
+
+#[tauri::command]
+async fn winkey_remap_set(on: bool) -> Result<(), String> {
+    blocking(move || win::remap::set_elevated(on)).await?
+}
+
 /// Donne le clavier au dock (pour taper dans la recherche).
 #[tauri::command]
 fn focus_dock(app: AppHandle) {
@@ -647,6 +657,12 @@ fn set_dock_hidden(app: &AppHandle, hide: bool) {
 }
 
 fn main() {
+    // Lancé en administrateur juste pour écrire la redirection de la touche Windows.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 3 && args[1] == "--winkey-remap" {
+        std::process::exit(win::remap::apply(args[2] == "on"));
+    }
+
     // Quoi qu'il arrive, on rend la barre des tâches.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -722,6 +738,8 @@ fn main() {
             app_version,
             restore_focus,
             launcher_keys,
+            winkey_remap_status,
+            winkey_remap_set,
             check_update,
             install_update,
             list_windows,

@@ -45,6 +45,13 @@ $settings.innerHTML = `
 
   <div class="set-group">
     <div class="set-row">
+      <span>Bloquer la touche Windows à 100 % <small class="set-note">(administrateur + redémarrage)</small><br /><small class="set-note" id="set-remap-msg"></small></span>
+      <button class="set-btn" id="set-remap">Activer</button>
+    </div>
+  </div>
+
+  <div class="set-group">
+    <div class="set-row">
       <span>Mises à jour <small class="set-note" id="set-ver"></small><br /><small class="set-note" id="set-upd-msg"></small></span>
       <button class="set-btn" id="set-update">Rechercher</button>
     </div>
@@ -100,6 +107,7 @@ function fillSettings() {
   s$("#set-live").checked = config.show_live;
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
   fillUpdate();
+  fillRemap();
   s$(".welcome").hidden = config.welcomed;
   s$(".set-title").hidden = !config.welcomed;
   s$(".set-done").textContent = config.welcomed ? "Terminé" : "C'est parti";
@@ -252,3 +260,35 @@ function installUpdateFromMenu() {
 // Vérifie sans bruit au démarrage, puis toutes les 6 heures.
 setTimeout(() => checkUpdate(true), 20000);
 setInterval(() => checkUpdate(true), 6 * 3600 * 1000);
+
+// ---------- Touche Windows redirigée au niveau du clavier ----------
+
+let remapOn = false;
+let remapChanged = false; // modifié pendant cette session : il faut redémarrer
+
+async function fillRemap() {
+  try {
+    remapOn = await invoke("winkey_remap_status");
+  } catch {}
+  const btn = s$("#set-remap");
+  btn.textContent = remapOn ? "Retirer" : "Activer";
+  btn.classList.toggle("primary", !remapOn);
+  s$("#set-remap-msg").textContent = remapChanged
+    ? "Redémarre ton PC pour que ce soit pris en compte."
+    : remapOn
+      ? "Actif : Windows ne voit plus la touche, elle ouvre notre menu. Si GlassEffect est fermé, elle ne fait rien."
+      : "Windows ne verra plus du tout la touche Windows : plus aucun menu Démarrer ni recherche.";
+}
+
+s$("#set-remap").addEventListener("click", async () => {
+  const msg = s$("#set-remap-msg");
+  msg.textContent = "Accepte la demande d'autorisation de Windows…";
+  try {
+    await invoke("winkey_remap_set", { on: !remapOn });
+    remapChanged = true;
+  } catch (e) {
+    msg.textContent = "Pas fait : " + e + ".";
+    return;
+  }
+  fillRemap();
+});

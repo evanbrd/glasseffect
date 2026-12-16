@@ -13,6 +13,7 @@ pub mod launcher;
 pub mod icons;
 pub mod taskbar;
 pub mod update;
+pub mod remap;
 
 use windows::Win32::Foundation::HWND;
 

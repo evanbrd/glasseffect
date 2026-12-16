@@ -20,6 +20,7 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 static CAPTURE: AtomicBool = AtomicBool::new(false);
 static ON_KEY: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
 const WM_TYPED: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 7;
+const WM_WIN_UP: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 8;
 
 pub fn set_capture(on: bool) {
     CAPTURE.store(on, Ordering::Relaxed);
@@ -280,7 +281,17 @@ fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
 fn replay_combo(w: WPARAM, l: LPARAM) {
     let vk = (w.0 & 0xffff) as u16;
     let scan = ((w.0 >> 16) & 0xffff) as u16;
-    let win_vk = (l.0 & 0xffff) as u16;
+    let mut win_vk = (l.0 & 0xffff) as u16;
+    if win_vk as u32 == super::remap::VK_F24 {
+        win_vk = VK_LWIN.0;
+    }
+    if vk == b'L' as u16 {
+        // Win+L simulé ne verrouille pas : on verrouille directement.
+        unsafe {
+            let _ = windows::Win32::System::Shutdown::LockWorkStation();
+        }
+        return;
+    }
     let mut flags = KEYBD_EVENT_FLAGS(0);
     if l.0 & (1 << 16) != 0 {
         flags |= KEYEVENTF_EXTENDEDKEY;
@@ -318,7 +329,10 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
     if code >= 0 && ENABLED.load(Ordering::Relaxed) {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0 && kb.dwExtraInfo == OUR_INPUT;
-        let is_win = kb.vkCode == VK_LWIN.0 as u32 || kb.vkCode == VK_RWIN.0 as u32;
+        // F24 = touche Windows redirigée au niveau du clavier (voir remap.rs).
+        let is_win = kb.vkCode == VK_LWIN.0 as u32
+            || kb.vkCode == VK_RWIN.0 as u32
+            || kb.vkCode == super::remap::VK_F24;
         let msg = wparam.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
@@ -373,6 +387,12 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         if !injected && is_win && up && WIN_DOWN.swap(false, Ordering::Relaxed) {
             if OTHER_KEY.load(Ordering::Relaxed) {
                 log_key(3, kb, msg);
+                if kb.vkCode == super::remap::VK_F24 {
+                    // Touche redirigée : Windows a reçu notre « Windows enfoncée » simulée,
+                    // on lui envoie le relâchement correspondant.
+                    post(WM_WIN_UP, WPARAM(0), LPARAM(0));
+                    return LRESULT(1);
+                }
                 // C'était un raccourci : Windows a reçu notre appui rejoué, il reçoit ce relâchement.
                 return CallNextHookEx(None, code, wparam, lparam);
             }
@@ -432,6 +452,12 @@ pub fn install(
                     }
                     WM_REPLAY_COMBO => {
                         replay_combo(msg.wParam, msg.lParam);
+                        continue;
+                    }
+                    WM_WIN_UP => {
+                        use windows::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_KEYUP;
+                        let up = [key_input(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
+                        SendInput(&up, std::mem::size_of::<INPUT>() as i32);
                         continue;
                     }
                     WM_TYPED => {
