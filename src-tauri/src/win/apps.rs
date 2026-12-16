@@ -27,6 +27,40 @@ pub struct WindowInfo {
     pub title: String,
     /// Chemin de l'exécutable, en minuscules, pour regrouper les fenêtres par app.
     pub exe: String,
+    /// Identifiant d'app Windows (AppUserModelID) quand la fenêtre en déclare un :
+    /// il sépare les apps web installées (Chrome, Edge) et les apps du Store.
+    pub aumid: Option<String>,
+}
+
+/// AppUserModelID déclaré par une fenêtre (celui que la barre des tâches utilise).
+fn window_aumid(hwnd: HWND) -> Option<String> {
+    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        let value = store.GetValue(&PKEY_AppUserModel_ID).ok()?;
+        let text = PropVariantToStringAlloc(&value).ok()?;
+        let s = text.to_string().ok();
+        CoTaskMemFree(Some(text.0 as *const c_void));
+        s.filter(|s| !s.is_empty())
+    }
+}
+
+/// Nom affiché d'une app du dossier shell:AppsFolder.
+fn shell_display_name(path: &str) -> Option<String> {
+    use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_MULTITHREADED};
+    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let wpath = to_wide(path);
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wpath.as_ptr()), None).ok()?;
+        let name = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let s = name.to_string().ok();
+        CoTaskMemFree(Some(name.0 as *const c_void));
+        s.filter(|s| !s.is_empty())
+    }
 }
 
 const IGNORED_CLASSES: [&str; 6] = [
@@ -162,6 +196,12 @@ fn real_pid(hwnd: HWND, pid: u32, exe: &str) -> u32 {
 /// Liste les fenêtres d'applications, de la plus haute à la plus basse.
 pub fn list_windows() -> Vec<WindowInfo> {
     let own_pid = std::process::id();
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_MULTITHREADED,
+        );
+    }
     let mut handles: Vec<HWND> = Vec::new();
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut handles as *mut _ as isize));
@@ -174,7 +214,9 @@ pub fn list_windows() -> Vec<WindowInfo> {
             if pid == own_pid {
                 return None;
             }
-            let exe = process_path(pid)?.to_lowercase();
+            // Si Windows refuse de dire quel programme possède la fenêtre (app protégée),
+            // on la garde quand même : elle aura sa propre icône.
+            let exe = process_path(pid).map(|p| p.to_lowercase()).unwrap_or_default();
             let pid = real_pid(h, pid, &exe);
             let exe = if pid != window_pid(h) {
                 process_path(pid).map(|p| p.to_lowercase()).unwrap_or(exe)
@@ -185,6 +227,7 @@ pub fn list_windows() -> Vec<WindowInfo> {
                 hwnd: h.0 as isize,
                 title: window_title(h),
                 exe,
+                aumid: window_aumid(h),
             })
         })
         .collect()
@@ -245,6 +288,11 @@ pub fn file_description(path: &str) -> Option<String> {
 }
 
 pub fn display_name(path: &str) -> String {
+    if path.starts_with("shell:") {
+        if let Some(n) = shell_display_name(path) {
+            return n;
+        }
+    }
     file_description(path).unwrap_or_else(|| {
         std::path::Path::new(path)
             .file_stem()

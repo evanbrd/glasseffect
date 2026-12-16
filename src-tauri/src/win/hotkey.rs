@@ -32,6 +32,47 @@ static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32:
 static LAST_WIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const WM_SCREENSHOT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
 const WM_REHOOK: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 4;
+const WM_LOG: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 5;
+
+/// Journal de la touche Windows (pour comprendre un menu Démarrer qui s'ouvre
+/// quand même) : %LOCALAPPDATA%\GlassEffect\touche-windows.log, 64 Ko au plus.
+fn write_log(line: &str) {
+    use std::io::Write;
+    let Ok(base) = std::env::var("LOCALAPPDATA") else { return };
+    let dir = std::path::Path::new(&base).join("GlassEffect");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("touche-windows.log");
+    if std::fs::metadata(&file).map(|m| m.len() > 64 * 1024).unwrap_or(false) {
+        let _ = std::fs::rename(&file, dir.join("touche-windows.old.log"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+        let _ = writeln!(f, "{} {}", now_ms(), line);
+    }
+}
+
+/// Note un évènement du crochet sans écrire depuis le crochet lui-même.
+fn log_key(what: u32, kb: &KBDLLHOOKSTRUCT, msg: u32) {
+    let w = (what as usize) | ((kb.vkCode as usize & 0xff) << 8) | ((kb.flags.0 as usize & 0xff) << 16);
+    let l = (msg as isize) | ((kb.dwExtraInfo as isize & 0xffff) << 16);
+    post(WM_LOG, WPARAM(w), LPARAM(l));
+}
+
+fn describe_log(w: WPARAM, l: LPARAM) -> String {
+    let what = match w.0 & 0xff {
+        1 => "gardee (appui Win)",
+        2 => "gardee (Win seul relache -> notre menu)",
+        3 => "laissee (fin de raccourci)",
+        4 => "gardee (Win relache sans appui vu)",
+        5 => "laissee (Win simulee par nous)",
+        6 => "LAISSEE PASSER (option desactivee)",
+        _ => "?",
+    };
+    let vk = (w.0 >> 8) & 0xff;
+    let flags = (w.0 >> 16) & 0xff;
+    let msg = l.0 & 0xffff;
+    let extra = (l.0 >> 16) & 0xffff;
+    format!("touche vk={vk:#x} msg={msg:#x} flags={flags:#x} extra={extra:#x} : {what}")
+}
 /// Fil du crochet clavier.
 static KBD_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -64,6 +105,10 @@ pub fn start_menu_appeared() {
     }
     let last = LAST_WIN.load(Ordering::Relaxed);
     let seen = last != 0 && now_ms().saturating_sub(last) < 250;
+    write_log(&format!(
+        "MENU DEMARRER apparu (dernier appui vu il y a {} ms) -> referme",
+        now_ms().saturating_sub(last)
+    ));
     dismiss_start();
     if !seen {
         post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
@@ -145,6 +190,12 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
             }
         }
     }
+    if code >= 0 && !ENABLED.load(Ordering::Relaxed) {
+        let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+        if kb.vkCode == VK_LWIN.0 as u32 || kb.vkCode == VK_RWIN.0 as u32 {
+            log_key(6, kb, wparam.0 as u32);
+        }
+    }
     if code >= 0 && ENABLED.load(Ordering::Relaxed) {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0 && kb.dwExtraInfo == OUR_INPUT;
@@ -161,15 +212,27 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
                 WIN_VK.store(kb.vkCode, Ordering::Relaxed);
             }
             LAST_WIN.store(now_ms(), Ordering::Relaxed);
+            log_key(1, kb, msg);
+            return LRESULT(1);
+        }
+        if injected && is_win {
+            log_key(5, kb, msg);
+        }
+        if !injected && is_win && up && !WIN_DOWN.load(Ordering::Relaxed) {
+            // Relâchement sans appui vu : on le garde aussi, un Win relâché seul
+            // peut suffire à ouvrir le menu Démarrer.
+            log_key(4, kb, msg);
             return LRESULT(1);
         }
         if !injected && is_win && up && WIN_DOWN.swap(false, Ordering::Relaxed) {
             if OTHER_KEY.load(Ordering::Relaxed) {
+                log_key(3, kb, msg);
                 // C'était un raccourci : Windows a reçu notre appui rejoué, il reçoit ce relâchement.
                 return CallNextHookEx(None, code, wparam, lparam);
             }
             // Appui seul : Windows n'a rien vu, donc pas de menu Démarrer. On ouvre le nôtre.
             LAST_WIN.store(now_ms(), Ordering::Relaxed);
+            log_key(2, kb, msg);
             post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
             return LRESULT(1);
         }
@@ -225,6 +288,10 @@ pub fn install(
                         replay_combo(msg.wParam, msg.lParam);
                         continue;
                     }
+                    WM_LOG => {
+                        write_log(&describe_log(msg.wParam, msg.lParam));
+                        continue;
+                    }
                     WM_SCREENSHOT => {
                         if let Some(cb) = ON_SCREENSHOT.get() {
                             cb();
@@ -253,6 +320,7 @@ pub fn install(
             Ordering::Relaxed,
         );
         let mut current = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).ok();
+        write_log(if current.is_some() { "crochet installe" } else { "ECHEC installation du crochet" });
         // Toutes les 5 s, on réinstalle le crochet : il repasse en tête (avant ceux
         // d'autres logiciels) et revient si Windows l'avait retiré sans prévenir.
         let _ = SetTimer(None, 0, 5000, None);

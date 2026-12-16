@@ -50,11 +50,29 @@ const iconSize = () => config.icon_size;
 
 // ---------- Données ----------
 
+// Ordre des apps ouvertes (non épinglées) : celui de leur ouverture. Il ne change
+// pas quand on passe une app au premier plan.
+let runningOrder = [];
+
+// À quelle icône du dock appartient une fenêtre.
+function groupOf(w) {
+  const aumid = w.aumid || "";
+  const host = w.exe.endsWith("\\applicationframehost.exe");
+  // Apps web installées (Chrome, Edge) et apps du Store : une icône chacune.
+  if (aumid && (host || /_crx_/i.test(aumid) || !w.exe)) {
+    const path = "shell:AppsFolder\\" + aumid;
+    return { key: norm(path), path };
+  }
+  if (!w.exe) return { key: "win:" + w.hwnd, path: "" };
+  return { key: w.exe, path: w.exe };
+}
+
 function buildItems() {
-  const byExe = new Map();
+  const groups = new Map();
   for (const w of windows) {
-    if (!byExe.has(w.exe)) byExe.set(w.exe, []);
-    byExe.get(w.exe).push(w);
+    const g = groupOf(w);
+    if (!groups.has(g.key)) groups.set(g.key, { path: g.path, wins: [] });
+    groups.get(g.key).wins.push(w);
   }
   const list = config.pinned.map((p) => ({
     key: norm(p.path),
@@ -62,12 +80,17 @@ function buildItems() {
     path: p.path,
     args: p.args || "",
     pinned: true,
-    wins: byExe.get(norm(p.path)) || [],
+    wins: (groups.get(norm(p.path)) || {}).wins || [],
   }));
   const pinnedKeys = new Set(list.map((i) => i.key));
-  for (const [exe, wins] of byExe) {
-    if (pinnedKeys.has(exe)) continue;
-    list.push({ key: exe, name: appName(exe, wins[0].title), path: exe, args: "", pinned: false, wins });
+  runningOrder = runningOrder.filter((k) => groups.has(k) && !pinnedKeys.has(k));
+  for (const k of groups.keys()) {
+    if (!pinnedKeys.has(k) && !runningOrder.includes(k)) runningOrder.push(k);
+  }
+  for (const key of runningOrder) {
+    const g = groups.get(key);
+    const name = g.path ? appName(g.path, g.wins[0].title) : g.wins[0].title;
+    list.push({ key, name, path: g.path, args: "", pinned: false, wins: g.wins });
   }
   return list;
 }
@@ -123,6 +146,10 @@ function render() {
 }
 
 function loadIcon(path, img, retry = 1) {
+  if (!path) {
+    img.src = FALLBACK_ICON;
+    return;
+  }
   if (icons.has(path)) {
     img.src = icons.get(path);
     return;
@@ -543,15 +570,14 @@ function openItemMenu(el) {
     }
     entries.push("-");
   }
-  entries.push({
-    label: it.wins.length ? "Nouvelle fenêtre" : "Ouvrir",
-    action: () => invoke("launch", { path: it.path, args: it.args }).catch(console.error),
-  });
-  entries.push(
-    it.pinned
-      ? { label: "Retirer du dock", action: () => unpin(it) }
-      : { label: "Garder dans le dock", action: () => pin(it) }
-  );
+  if (it.path) {
+    entries.push({
+      label: it.wins.length ? "Nouvelle fenêtre" : "Ouvrir",
+      action: () => invoke("launch", { path: it.path, args: it.args }).catch(console.error),
+    });
+  }
+  if (it.pinned) entries.push({ label: "Retirer du dock", action: () => unpin(it) });
+  else if (it.path) entries.push({ label: "Garder dans le dock", action: () => pin(it) });
   if (it.wins.length) {
     entries.push("-");
     entries.push({
