@@ -22,7 +22,21 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      # Chaque compilation reçoit son propre numéro de version (0.1.<n° du build>) :
+      # c'est lui que l'app compare pour savoir s'il existe une mise à jour.
+      - name: Numéro de version
+        shell: bash
+        run: |
+          VERSION="0.1.${{ github.run_number }}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          node -e "const f='src-tauri/tauri.conf.json';const c=JSON.parse(require('fs').readFileSync(f));c.version='$VERSION';require('fs').writeFileSync(f,JSON.stringify(c,null,2))"
       - run: npx tauri build
+      - name: Préparer la mise à jour
+        shell: bash
+        run: |
+          mkdir -p publier
+          cp src-tauri/target/release/bundle/nsis/*.exe publier/GlassEffect-Setup.exe
+          printf '%s' "$VERSION" > publier/version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: GlassEffect-installeur
@@ -37,4 +51,7 @@ jobs:
           body: Installeur compilé automatiquement à partir du dernier commit.
           prerelease: true
           make_latest: false
-          files: src-tauri/target/release/bundle/nsis/*.exe
+          # Noms fixes : chaque build remplace le précédent, et l'app sait où regarder.
+          files: |
+            publier/GlassEffect-Setup.exe
+            publier/version.txt

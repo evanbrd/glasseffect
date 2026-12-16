@@ -618,6 +618,9 @@ $panel.addEventListener("contextmenu", (e) => {
           saveConfig();
         },
       },
+      ...(typeof updateVersion !== "undefined" && updateVersion
+        ? ["-", { label: "Installer la mise à jour " + updateVersion, action: () => installUpdateFromMenu() }]
+        : []),
       "-",
       { label: "Quitter GlassEffect", danger: true, action: () => invoke("quit") },
     ],

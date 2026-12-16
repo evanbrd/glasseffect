@@ -43,6 +43,13 @@ $settings.innerHTML = `
     <label class="set-row toggle"><span>Lancer GlassEffect au démarrage de Windows</span><input type="checkbox" id="set-autostart" /></label>
   </div>
 
+  <div class="set-group">
+    <div class="set-row">
+      <span>Mises à jour <small class="set-note" id="set-ver"></small><br /><small class="set-note" id="set-upd-msg"></small></span>
+      <button class="set-btn" id="set-update">Rechercher</button>
+    </div>
+  </div>
+
   <div class="set-footer">
     <button class="set-quit">Quitter GlassEffect</button>
     <span class="spacer"></span>
@@ -92,6 +99,7 @@ function fillSettings() {
   s$("#set-winkey").checked = config.win_key_launcher;
   s$("#set-live").checked = config.show_live;
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
+  fillUpdate();
   s$(".welcome").hidden = config.welcomed;
   s$(".set-title").hidden = !config.welcomed;
   s$(".set-done").textContent = config.welcomed ? "Terminé" : "C'est parti";
@@ -184,3 +192,63 @@ s$(".set-quit").addEventListener("click", () => invoke("quit"));
       .catch(() => {});
   }
 })();
+
+// ---------- Mises à jour ----------
+
+let updateVersion = null; // version plus récente trouvée, s'il y en a une
+let updateBusy = false;
+
+function fillUpdate() {
+  invoke("app_version").then((v) => (s$("#set-ver").textContent = "version " + v)).catch(() => {});
+  const btn = s$("#set-update");
+  const msg = s$("#set-upd-msg");
+  if (updateBusy) return;
+  if (updateVersion) {
+    btn.textContent = "Mettre à jour";
+    btn.classList.add("primary");
+    msg.textContent = "La version " + updateVersion + " est disponible.";
+  } else {
+    btn.textContent = "Rechercher";
+    btn.classList.remove("primary");
+  }
+}
+
+async function checkUpdate(quiet) {
+  try {
+    updateVersion = await invoke("check_update");
+    if (!quiet) s$("#set-upd-msg").textContent = updateVersion ? "" : "GlassEffect est à jour.";
+  } catch (e) {
+    if (!quiet) s$("#set-upd-msg").textContent = "Impossible de vérifier (" + e + ").";
+  }
+  fillUpdate();
+}
+
+s$("#set-update").addEventListener("click", async () => {
+  if (updateBusy) return;
+  const btn = s$("#set-update");
+  const msg = s$("#set-upd-msg");
+  if (!updateVersion) {
+    btn.textContent = "Recherche…";
+    await checkUpdate(false);
+    return;
+  }
+  updateBusy = true;
+  btn.textContent = "Téléchargement…";
+  msg.textContent = "GlassEffect va se fermer, s'installer puis se relancer tout seul.";
+  try {
+    await invoke("install_update");
+  } catch (e) {
+    updateBusy = false;
+    msg.textContent = "La mise à jour a échoué (" + e + ").";
+    fillUpdate();
+  }
+});
+
+function installUpdateFromMenu() {
+  openSettings();
+  s$("#set-update").click();
+}
+
+// Vérifie sans bruit au démarrage, puis toutes les 6 heures.
+setTimeout(() => checkUpdate(true), 20000);
+setInterval(() => checkUpdate(true), 6 * 3600 * 1000);

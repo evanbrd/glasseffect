@@ -638,6 +638,11 @@ input[type="range"]::-webkit-slider-thumb {
 .set-row.toggle input:checked { background: #3b82f6; }
 .set-row.toggle input:checked::after { transform: translateX(18px); }
 
+.set-btn { padding: 6px 14px; border-radius: 9px; background: rgba(255, 255, 255, 0.14); flex: none; }
+.set-btn:hover { background: rgba(255, 255, 255, 0.22); }
+.set-btn.primary { background: #3b82f6; color: #fff !important; font-weight: 600 !important; }
+body.light .set-btn { background: rgba(0, 0, 0, 0.08); }
+
 .set-footer { display: flex; align-items: center; gap: 8px; }
 .set-footer .spacer { flex: 1; }
 .set-quit { padding: 8px 12px; border-radius: 10px; background: transparent; color: #ff8a80 !important; }

@@ -236,6 +236,27 @@ fn apply_theme(app: &AppHandle, theme: &str) {
     }
 }
 
+// ---------- Mises à jour ----------
+
+#[tauri::command]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    let current = app.package_info().version.to_string();
+    blocking(move || win::update::check(&current)).await?
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    blocking(win::update::download_and_run).await??;
+    // L'installeur remplace l'app : on quitte (la barre des tâches est remise en place).
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 fn get_autostart() -> bool {
     win::autostart::is_enabled()
@@ -664,6 +685,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
+            app_version,
+            check_update,
+            install_update,
             list_windows,
             get_icon,
             app_name,

@@ -12,6 +12,7 @@ pub mod hotkey;
 pub mod launcher;
 pub mod icons;
 pub mod taskbar;
+pub mod update;
 
 use windows::Win32::Foundation::HWND;
 
