@@ -39,6 +39,10 @@ pub struct Config {
     pub taskbar_glass: bool,
     /// Opacité du fond des panneaux, de 0 (verre clair) à 100 (fond presque plein).
     pub bg_opacity: u32,
+    /// Apps dont les fenêtres passent en verre (noms d'exe, ex. « spotify.exe »).
+    pub window_glass: Vec<String>,
+    /// Opacité de ces fenêtres, de 30 à 100 %.
+    pub window_opacity: u32,
     /// Le premier lancement (accueil) est passé.
     pub welcomed: bool,
 }
@@ -57,6 +61,8 @@ impl Default for Config {
             taskbar_glass: true,
             liquid_glass: true,
             bg_opacity: 50,
+            window_glass: vec!["explorer.exe".into(), "spotify.exe".into()],
+            window_opacity: 85,
             welcomed: false,
         }
     }

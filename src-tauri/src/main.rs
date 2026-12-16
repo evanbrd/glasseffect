@@ -84,6 +84,7 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
     win::hotkey::set_enabled(config.win_key_launcher);
     apply_theme(&app, &config.theme, config.bg_opacity);
     set_capture_exclusion(&app, config.liquid_glass);
+    win::winglass::set(&config.window_glass, config.window_opacity, config.theme != "light");
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
     Ok(())
@@ -505,6 +506,7 @@ fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>, p
 
 #[tauri::command]
 fn quit(app: AppHandle) {
+    win::winglass::clear_all();
     win::taskbar::set_glass(false, true);
     win::taskbar::set_visible(true);
     app.exit(0);
@@ -684,6 +686,8 @@ fn main() {
             let config_theme = config.theme.clone();
             let config_opacity = config.bg_opacity;
             let config_liquid = config.liquid_glass;
+            win::winglass::set(&config.window_glass, config.window_opacity, config.theme != "light");
+            win::winglass::start();
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
             }
@@ -786,6 +790,7 @@ fn main() {
         .expect("impossible de démarrer GlassEffect")
         .run(|_app, event| {
             if let RunEvent::Exit = event {
+                win::winglass::clear_all();
                 win::taskbar::set_glass(false, true);
                 win::taskbar::set_visible(true);
             }

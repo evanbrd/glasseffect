@@ -90,7 +90,7 @@ pub fn window_title(hwnd: HWND) -> String {
     }
 }
 
-fn window_pid(hwnd: HWND) -> u32 {
+pub(crate) fn window_pid(hwnd: HWND) -> u32 {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     pid
@@ -128,7 +128,7 @@ fn is_cloaked(hwnd: HWND) -> bool {
 }
 
 /// Une fenêtre qui aurait un bouton dans la barre des tâches classique.
-fn is_app_window(hwnd: HWND) -> bool {
+pub(crate) fn is_app_window(hwnd: HWND) -> bool {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || is_cloaked(hwnd) {
             return false;

@@ -14,6 +14,7 @@ pub mod icons;
 pub mod taskbar;
 pub mod update;
 pub mod remap;
+pub mod winglass;
 
 use windows::Win32::Foundation::HWND;
 
