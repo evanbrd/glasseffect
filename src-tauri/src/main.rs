@@ -317,7 +317,7 @@ fn begin_user_screenshot(app: &AppHandle) {
 }
 
 #[tauri::command]
-async fn capture_behind(app: AppHandle, state: State<'_, AppState>, rect: CssRect) -> Result<Option<String>, String> {
+async fn capture_behind(app: AppHandle, state: State<'_, AppState>, rect: CssRect, coarse: Option<bool>) -> Result<Option<String>, String> {
     if state.hidden.load(Ordering::Relaxed)
         || !state.config.lock().unwrap().liquid_glass
         || state.screenshot_until.lock().unwrap().is_some()
@@ -326,7 +326,11 @@ async fn capture_behind(app: AppHandle, state: State<'_, AppState>, rect: CssRec
     }
     let dock = app.get_webview_window("dock").ok_or("dock absent")?;
     let Some(r) = to_screen(&dock, rect) else { return Ok(None) };
-    let scale = (dock.scale_factor().unwrap_or(1.0) * 2.0).round().max(2.0) as i32;
+    let mut scale = (dock.scale_factor().unwrap_or(1.0) * 2.0).round().max(2.0) as i32;
+    // Grands menus : image plus petite, de toute façon très floutée.
+    if coarse.unwrap_or(false) {
+        scale *= 2;
+    }
     blocking(move || win::capture::grab(r.x, r.y, r.w, r.h, scale)).await
 }
 

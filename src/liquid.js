@@ -32,15 +32,17 @@ let lqPopupAt = 0;
 let lqPopupEl = null;
 
 // Capture ce qu'il y a derrière `targets` et le pose en fond flouté de chacun.
-async function liquidCapture(targets) {
+async function liquidCapture(targets, coarse = false) {
   const rects = targets.map((el) => el.getBoundingClientRect());
   const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - LQ_PAD);
   const top = Math.max(0, Math.min(...rects.map((r) => r.top)) - LQ_PAD);
   const right = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + LQ_PAD);
   const bottom = Math.min(window.innerHeight, Math.max(...rects.map((r) => r.bottom)) + LQ_PAD);
   const rect = { x: left, y: top, width: right - left, height: bottom - top };
-  const url = await invoke("capture_behind", { rect });
+  const url = await invoke("capture_behind", { rect, coarse });
   if (!url || !liquidActive()) return false;
+  // Image identique à la précédente : rien à redessiner.
+  if (url === "same") return targets.every((el) => el.querySelector(":scope > .lq"));
   const img = `url("${url}")`;
   const size = `${rect.width}px ${rect.height}px`;
   targets.forEach((el) => {
@@ -67,10 +69,10 @@ async function liquidTick() {
     if (await liquidCapture(targets)) setLiquidClass(true);
     // Le menu ouvert (lecteur, menu des apps…) : même verre, rafraîchi moins souvent.
     const popup = LQ_POPUPS.find((el) => el && !el.hidden && !el.classList.contains("pop-out"));
-    if (popup && lqActive && (popup !== lqPopupEl || performance.now() - lqPopupAt > 500)) {
+    if (popup && lqActive && (popup !== lqPopupEl || performance.now() - lqPopupAt > 900)) {
       // Attendre la fin de l'animation d'ouverture pour caler l'image.
       if (!popup.classList.contains("pop-in") || popup.getAnimations().every((a) => a.playState !== "running")) {
-        if (await liquidCapture([popup])) {
+        if (await liquidCapture([popup], true)) {
           lqPopupEl = popup;
           lqPopupAt = performance.now();
         }
@@ -101,7 +103,7 @@ function liquidLoop() {
     return;
   }
   liquidTick();
-  lqTimer = setTimeout(liquidLoop, hovering || pointerInside ? 80 : 250);
+  lqTimer = setTimeout(liquidLoop, hovering || pointerInside ? 80 : 400);
 }
 
 liquidLoop();

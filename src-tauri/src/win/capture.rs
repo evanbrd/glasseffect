@@ -55,6 +55,11 @@ pub fn grab(x: i32, y: i32, w: i32, h: i32, scale: i32) -> Option<String> {
                 let out = ok.then(|| {
                     let len = (ow * oh * 4) as usize;
                     let px = std::slice::from_raw_parts(bits as *const u8, len);
+                    // Rien n'a bougé derrière depuis la dernière capture de cette zone :
+                    // on n'envoie pas l'image (moins de travail pour l'interface).
+                    if unchanged((x, y, w, h), px) {
+                        return "same".to_string();
+                    }
                     bmp_data_url(ow, oh, px)
                 });
                 SelectObject(mem, old);
@@ -95,4 +100,23 @@ fn bmp_data_url(w: i32, h: i32, bgra: &[u8]) -> String {
         "data:image/bmp;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(b)
     )
+}
+
+/// Empreinte rapide des pixels de chaque zone capturée.
+static LAST: std::sync::Mutex<Option<std::collections::HashMap<(i32, i32, i32, i32), u64>>> =
+    std::sync::Mutex::new(None);
+
+fn unchanged(zone: (i32, i32, i32, i32), px: &[u8]) -> bool {
+    // FNV-1a sur des mots de 64 bits : quelques microsecondes pour une petite image.
+    let mut h: u64 = 0xcbf29ce484222325;
+    for c in px.chunks_exact(8) {
+        h ^= u64::from_le_bytes(c.try_into().unwrap());
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let mut last = LAST.lock().unwrap();
+    let map = last.get_or_insert_with(std::collections::HashMap::new);
+    if map.len() > 32 {
+        map.clear();
+    }
+    map.insert(zone, h) == Some(h)
 }
