@@ -18,9 +18,9 @@ function liveRect() {
 function placeLive() {
   if ($live.hidden) return;
   const p = $panel.getBoundingClientRect();
-  $live.style.height = p.height + "px";
+  $live.style.height = panelRestHeight() + "px";
   $live.style.right = window.innerWidth - p.left + 10 + "px";
-  $live.style.bottom = window.innerHeight - p.bottom + "px";
+  $live.style.bottom = DOCK_BOTTOM + "px";
 }
 
 async function refreshLive() {

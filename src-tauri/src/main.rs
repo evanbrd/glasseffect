@@ -453,7 +453,7 @@ fn place_dock(dock: &WebviewWindow) -> tauri::Result<()> {
     let scale = monitor.scale_factor();
     let size = monitor.size();
     let pos = monitor.position();
-    let h = (DOCK_STRIP_HEIGHT * scale).round() as u32;
+    let h = ((DOCK_STRIP_HEIGHT * scale).round() as u32).min(size.height);
     dock.set_size(PhysicalSize::new(size.width, h))?;
     dock.set_position(PhysicalPosition::new(
         pos.x,

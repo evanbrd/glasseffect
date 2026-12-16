@@ -64,10 +64,9 @@ function settingsCanAutoClose() {
 }
 
 function placeSettings() {
-  const p = $panel.getBoundingClientRect();
   const w = $settings.offsetWidth;
   $settings.style.left = Math.max(8, window.innerWidth / 2 - w / 2) + "px";
-  $settings.style.bottom = window.innerHeight - p.top + 12 + "px";
+  $settings.style.bottom = popupBottom() + "px";
   reportLayout();
 }
 

@@ -28,10 +28,9 @@ function launcherRect() {
 }
 
 function placeLauncher() {
-  const p = $panel.getBoundingClientRect();
   const w = $launcher.offsetWidth;
   $launcher.style.left = Math.max(8, window.innerWidth / 2 - w / 2) + "px";
-  $launcher.style.bottom = window.innerHeight - p.top + 12 + "px";
+  $launcher.style.bottom = popupBottom() + "px";
   reportLayout();
 }
 

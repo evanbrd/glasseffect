@@ -110,7 +110,7 @@ function placeControl() {
   const p = $panel.getBoundingClientRect();
   const w = $cc.offsetWidth;
   $cc.style.left = Math.max(8, Math.min(p.right - w, window.innerWidth - w - 8)) + "px";
-  $cc.style.bottom = window.innerHeight - p.top + 12 + "px";
+  $cc.style.bottom = popupBottom() + "px";
   reportLayout();
 }
 

@@ -48,9 +48,8 @@ function playerRect() {
 
 function placePlayer() {
   const l = $live.getBoundingClientRect();
-  const p = $panel.getBoundingClientRect();
   $player.style.left = Math.max(8, l.left) + "px";
-  $player.style.bottom = window.innerHeight - p.top + 12 + "px";
+  $player.style.bottom = popupBottom() + "px";
   reportLayout();
 }
 

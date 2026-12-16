@@ -86,7 +86,7 @@ function placeCalendar() {
   const p = $panel.getBoundingClientRect();
   const w = $calendar.offsetWidth;
   $calendar.style.left = Math.max(8, Math.min(p.right - w, window.innerWidth - w - 8)) + "px";
-  $calendar.style.bottom = window.innerHeight - p.top + 12 + "px";
+  $calendar.style.bottom = popupBottom() + "px";
   reportLayout();
 }
 

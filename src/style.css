@@ -406,7 +406,7 @@ input[type="range"]::-webkit-slider-thumb {
 #launcher {
   position: absolute;
   width: 640px;
-  height: min(540px, calc(100vh - 110px));
+  height: min(540px, calc(100vh - 130px));
   padding: 16px;
   border-radius: 22px;
   display: flex;

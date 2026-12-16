@@ -19,6 +19,20 @@ let foreground = 0;
 let items = [];
 let signature = "";
 let hovering = false;
+
+// Les menus se placent d'après la taille « au repos » du dock, jamais d'après sa
+// position à l'écran : pendant la loupe ou quand il remonte (masquage auto),
+// celle-ci est fausse et les menus le chevauchaient.
+const DOCK_BOTTOM = 10; // --bottom
+const POPUP_GAP = 20;
+let restPanelHeight = 0;
+function panelRestHeight() {
+  if (!hovering || !restPanelHeight) restPanelHeight = $panel.offsetHeight || restPanelHeight;
+  return restPanelHeight;
+}
+function popupBottom() {
+  return DOCK_BOTTOM + panelRestHeight() + POPUP_GAP;
+}
 let menuOpen = false;
 let dragging = null;
 

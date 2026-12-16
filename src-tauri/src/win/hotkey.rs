@@ -5,17 +5,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LWIN,
-    VK_RWIN,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    KEYEVENTF_EXTENDEDKEY, VIRTUAL_KEY, VK_LWIN, VK_RWIN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
-    KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
+    KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
     WM_SYSKEYUP,
 };
 
 /// Touche virtuelle non attribuée : l'envoyer « annule » l'ouverture du menu Démarrer.
-const VK_MASK: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
@@ -28,25 +27,47 @@ pub fn set_enabled(on: bool) {
 }
 
 static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static WIN_VK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 const WM_WIN_ALONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
+const WM_REPLAY_COMBO: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
 
-/// Rejoue la fin de l'appui sur la touche Windows, précédée d'une touche « masque » :
-/// Windows croit alors à un raccourci et n'ouvre pas le menu Démarrer.
-fn replay_win_up(win_vk: u16) {
-    let key = |vk: VIRTUAL_KEY, flags| INPUT {
+fn post(msg: u32, w: WPARAM, l: LPARAM) {
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
+            HOOK_THREAD.load(Ordering::Relaxed),
+            msg,
+            w,
+            l,
+        );
+    }
+}
+
+fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
-                wVk: vk,
+                wVk: VIRTUAL_KEY(vk),
+                wScan: scan,
                 dwFlags: flags,
                 ..Default::default()
             },
         },
-    };
+    }
+}
+
+/// Rejoue « Windows enfoncée » puis la touche du raccourci (hors du crochet).
+fn replay_combo(w: WPARAM, l: LPARAM) {
+    let vk = (w.0 & 0xffff) as u16;
+    let scan = ((w.0 >> 16) & 0xffff) as u16;
+    let win_vk = (l.0 & 0xffff) as u16;
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if l.0 & (1 << 16) != 0 {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
     let inputs = [
-        key(VK_MASK, Default::default()),
-        key(VK_MASK, KEYEVENTF_KEYUP),
-        key(VIRTUAL_KEY(win_vk), KEYEVENTF_KEYUP),
+        key_input(win_vk, 0, KEYEVENTF_EXTENDEDKEY),
+        key_input(vk, scan, flags),
     ];
     unsafe {
         SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
@@ -77,25 +98,32 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
 
-        if is_win && down && !injected {
+        if !injected && is_win && down {
+            // Windows ne voit pas l'appui sur la touche Windows tant qu'on ne sait pas
+            // si c'est un raccourci (Win+E…) ou un appui seul (menu du dock).
             if !WIN_DOWN.swap(true, Ordering::Relaxed) {
                 OTHER_KEY.store(false, Ordering::Relaxed);
+                WIN_VK.store(kb.vkCode, Ordering::Relaxed);
             }
-        } else if is_win && up && !injected {
-            let alone = WIN_DOWN.swap(false, Ordering::Relaxed) && !OTHER_KEY.load(Ordering::Relaxed);
-            if alone {
-                // On garde pour nous ce relâchement : il sera rejoué (avec le masque)
-                // juste après, hors du crochet, par le fil du clavier.
-                let _ = windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
-                    HOOK_THREAD.load(Ordering::Relaxed),
-                    WM_WIN_ALONE,
-                    WPARAM(kb.vkCode as usize),
-                    LPARAM(0),
-                );
-                return LRESULT(1);
+            return LRESULT(1);
+        }
+        if !injected && is_win && up && WIN_DOWN.swap(false, Ordering::Relaxed) {
+            if OTHER_KEY.load(Ordering::Relaxed) {
+                // C'était un raccourci : Windows a reçu notre appui rejoué, il reçoit ce relâchement.
+                return CallNextHookEx(None, code, wparam, lparam);
             }
-        } else if down && WIN_DOWN.load(Ordering::Relaxed) && kb.vkCode != VK_MASK.0 as u32 {
-            OTHER_KEY.store(true, Ordering::Relaxed);
+            // Appui seul : Windows n'a rien vu, donc pas de menu Démarrer. On ouvre le nôtre.
+            post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
+            return LRESULT(1);
+        }
+        if !injected && down && WIN_DOWN.load(Ordering::Relaxed) && !OTHER_KEY.swap(true, Ordering::Relaxed) {
+            // Première touche après Windows : on rejoue « Windows enfoncée » puis cette touche,
+            // dans le bon ordre, pour que le raccourci fonctionne normalement.
+            let packed = (kb.vkCode as usize) | ((kb.scanCode as usize) << 16);
+            let extended = kb.flags.0 & LLKHF_EXTENDED.0 != 0;
+            let extra = (WIN_VK.load(Ordering::Relaxed) as isize) | if extended { 1 << 16 } else { 0 };
+            post(WM_REPLAY_COMBO, WPARAM(packed), LPARAM(extra));
+            return LRESULT(1);
         }
     }
     CallNextHookEx(None, code, wparam, lparam)
@@ -119,10 +147,13 @@ pub fn install(
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             if msg.hwnd.is_invalid() && msg.message == WM_WIN_ALONE {
-                replay_win_up(msg.wParam.0 as u16);
                 if let Some(cb) = CALLBACK.get() {
                     cb();
                 }
+                continue;
+            }
+            if msg.hwnd.is_invalid() && msg.message == WM_REPLAY_COMBO {
+                replay_combo(msg.wParam, msg.lParam);
                 continue;
             }
             let _ = TranslateMessage(&msg);
