@@ -38,7 +38,7 @@ function placeLauncher() {
 // (ça réveillait le menu Démarrer) : les frappes arrivent par notre crochet clavier.
 let typingByHook = false;
 
-async function openLauncher(viaKey = false) {
+async function openLauncher(viaKey = false, addHint = false) {
   if (tucked) setTucked(false);
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
@@ -53,6 +53,7 @@ async function openLauncher(viaKey = false) {
   $search.value = "";
   placeLauncher();
   popIn($launcher, $launcherBtn);
+  $launcher.classList.toggle("add-hint", addHint === true);
   typingByHook = viaKey === true;
   if (typingByHook) invoke("launcher_keys", { on: true }).catch(() => {});
   else $search.focus();
@@ -166,6 +167,12 @@ function renderGrid() {
     b.append(img, name);
     b.title = app.name;
     b.addEventListener("click", () => launchApp(app));
+    // Glisser une app sur le dock pour l'y garder.
+    b.draggable = true;
+    b.addEventListener("dragstart", (e) => {
+      e.dataTransfer.effectAllowed = "copy";
+      e.dataTransfer.setData("text/ge-app", JSON.stringify({ name: app.name, path: app.exe || app.id }));
+    });
     b.addEventListener("mousemove", () => select(i, false));
     b.addEventListener("contextmenu", (e) => {
       e.preventDefault();

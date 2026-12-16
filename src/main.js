@@ -197,7 +197,7 @@ function rebuild() {
       e.stopPropagation();
       openItemMenu(el);
     });
-    if (it.pinned) setupDrag(el);
+    setupDrag(el);
     $items.append(el);
   });
 }
@@ -227,7 +227,10 @@ function unpin(it) {
   saveConfig();
 }
 
-// ---------- Glisser pour réordonner les apps épinglées ----------
+// ---------- Glisser pour placer les icônes où on veut ----------
+// Toute icône du dock se déplace à la souris. Une app ouverte qu'on déplace
+// est gardée dans le dock à l'endroit choisi. On peut aussi glisser une app
+// depuis le menu des apps directement sur le dock.
 
 function setupDrag(el) {
   el.draggable = true;
@@ -235,6 +238,7 @@ function setupDrag(el) {
     dragging = el;
     unmagnify();
     e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/ge-dock", el.dataset.key);
     setTimeout(() => el.classList.add("dragging"), 0);
   });
   el.addEventListener("dragover", (e) => {
@@ -246,12 +250,53 @@ function setupDrag(el) {
   });
   el.addEventListener("dragend", () => {
     el.classList.remove("dragging");
+    const key = el.dataset.key;
     dragging = null;
     const order = [...$items.querySelectorAll(".item")].map((n) => n.dataset.key);
-    config.pinned.sort((a, b) => order.indexOf(norm(a.path)) - order.indexOf(norm(b.path)));
+    const it = itemByKey(key);
+    if (it && !it.pinned && it.path) {
+      config.pinned.push({ name: it.name, path: it.path, args: it.args || "" });
+    }
+    const pos = (p) => {
+      const i = order.indexOf(norm(p.path));
+      return i < 0 ? 1e9 : i;
+    };
+    config.pinned.sort((a, b) => pos(a) - pos(b));
+    signature = "";
     saveConfig();
   });
 }
+
+// Une app glissée depuis le menu des apps : on la garde à l'endroit du dépôt.
+function dropIndex(clientX) {
+  const pinnedEls = [...$items.querySelectorAll(".item")].filter((n) => itemByKey(n.dataset.key)?.pinned);
+  let i = 0;
+  for (const n of pinnedEls) {
+    const r = n.getBoundingClientRect();
+    if (clientX > r.left + r.width / 2) i++;
+  }
+  return i;
+}
+
+$panel.addEventListener("dragover", (e) => {
+  if (dragging || !e.dataTransfer.types.includes("text/ge-app")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  $panel.classList.add("drop-target");
+});
+$panel.addEventListener("dragleave", () => $panel.classList.remove("drop-target"));
+$panel.addEventListener("drop", (e) => {
+  $panel.classList.remove("drop-target");
+  const raw = e.dataTransfer.getData("text/ge-app");
+  if (!raw) return;
+  e.preventDefault();
+  const app = JSON.parse(raw);
+  config.pinned = config.pinned.filter((p) => norm(p.path) !== norm(app.path));
+  config.pinned.splice(dropIndex(e.clientX), 0, { name: app.name, path: app.path, args: "" });
+  if (typeof closeLauncher === "function") closeLauncher(true);
+  signature = "";
+  saveConfig();
+});
 
 // ---------- Effet loupe ----------
 
@@ -540,7 +585,9 @@ function openMenu(entries, anchorX, anchorY) {
   menuOpen = true;
   document.body.classList.add("menu-open");
   $menu.hidden = false;
-  const m = $menu.getBoundingClientRect();
+  // Taille réelle du menu (getBoundingClientRect donnerait la taille réduite du
+  // début de l'animation, et le menu s'ouvrait trop bas, coupé par le bas de l'écran).
+  const m = { width: $menu.offsetWidth, height: $menu.offsetHeight };
   const p = $panel.getBoundingClientRect();
   const left = Math.max(8, Math.min(anchorX - m.width / 2, window.innerWidth - m.width - 8));
   $menu.style.left = left + "px";
@@ -601,6 +648,7 @@ $panel.addEventListener("contextmenu", (e) => {
     [
       { title: "GlassEffect" },
       { label: "Réglages…", action: () => openSettings() },
+      { label: "Ajouter une app au dock…", action: () => openLauncher(false, true) },
       "-",
       {
         label: config.hide_taskbar ? "Afficher la barre des tâches Windows" : "Cacher la barre des tâches Windows",
