@@ -329,6 +329,30 @@ fn focus_dock(app: AppHandle) {
     }
 }
 
+/// Rend le clavier à l'app d'avant quand notre menu se ferme. Sinon notre dock,
+/// devenu invisible aux clics, restait au premier plan, et d'après le journal
+/// d'Evan c'est à ce moment-là que Windows ouvrait le menu Démarrer.
+#[tauri::command]
+fn restore_focus(app: AppHandle) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow};
+    let Some(dock) = app.get_webview_window("dock").as_ref().and_then(win::window_hwnd) else {
+        return;
+    };
+    unsafe {
+        let fg = GetForegroundWindow();
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if fg != dock && pid != std::process::id() {
+            return; // une autre app a déjà repris la main
+        }
+        let prev = win::hwnd_from_raw(win::events::foreground());
+        if !prev.is_invalid() && IsWindow(Some(prev)).as_bool() {
+            let _ = SetForegroundWindow(prev);
+            win::hotkey::write_log("notre menu se ferme : clavier rendu a l'app d'avant");
+        }
+    }
+}
+
 // ---------- Centre de contrôle ----------
 
 #[derive(serde::Serialize)]
@@ -686,6 +710,7 @@ fn main() {
             get_config,
             save_config,
             app_version,
+            restore_focus,
             check_update,
             install_update,
             list_windows,

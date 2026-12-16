@@ -58,12 +58,14 @@ async function openLauncher() {
   filter();
 }
 
-function closeLauncher() {
+function closeLauncher(keepFocus = false) {
   if (!launcherOpen) return;
   launcherOpen = false;
   popOut($launcher);
   $launcherBtn.classList.remove("active");
   reportLayout();
+  // Une app vient d'être lancée : c'est elle qui prendra le premier plan.
+  if (!keepFocus) invoke("restore_focus").catch(() => {});
 }
 
 function toggleLauncher() {
@@ -182,7 +184,7 @@ $search.addEventListener("keydown", (e) => {
 // ---------- Actions ----------
 
 function launchApp(app, admin = false) {
-  closeLauncher();
+  closeLauncher(true);
   const cmd = admin ? invoke("launch_admin", { path: app.id }) : invoke("launch", { path: app.id });
   cmd.catch(console.error);
   setTimeout(refresh, 800);
