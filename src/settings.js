@@ -34,6 +34,7 @@ $settings.innerHTML = `
   </div>
 
   <div class="set-group">
+    <label class="set-row toggle"><span>Verre liquide <small class="set-note">(un peu plus gourmand)</small></span><input type="checkbox" id="set-liquid" /></label>
     <label class="set-row toggle"><span>Masquer le dock automatiquement</span><input type="checkbox" id="set-autohide" /></label>
     <label class="set-row toggle"><span>Cacher la barre des tâches Windows</span><input type="checkbox" id="set-taskbar" /></label>
     <label class="set-row toggle" id="row-tbglass"><span>Barre des tâches Windows en verre</span><input type="checkbox" id="set-tbglass" /></label>
@@ -86,6 +87,7 @@ function fillSettings() {
   for (const b of s$("#set-theme").children) b.classList.toggle("on", b.dataset.v === config.theme);
   s$("#set-taskbar").checked = config.hide_taskbar;
   s$("#set-autohide").checked = config.auto_hide;
+  s$("#set-liquid").checked = config.liquid_glass;
   s$("#set-tbglass").checked = config.taskbar_glass;
   s$("#row-tbglass").hidden = config.hide_taskbar;
   s$("#set-winkey").checked = config.win_key_launcher;
@@ -157,6 +159,7 @@ const bindToggle = (id, key, after) =>
   });
 bindToggle("#set-taskbar", "hide_taskbar", fillSettings);
 bindToggle("#set-tbglass", "taskbar_glass");
+bindToggle("#set-liquid", "liquid_glass", () => typeof liquidLoop === "function" && liquidLoop());
 bindToggle("#set-autohide", "auto_hide", () => {
   if (!config.auto_hide) setTucked(false);
 });

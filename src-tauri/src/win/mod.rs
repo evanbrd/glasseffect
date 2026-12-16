@@ -3,6 +3,7 @@
 pub mod apps;
 pub mod audio;
 pub mod autostart;
+pub mod capture;
 pub mod events;
 pub mod media;
 pub mod system;

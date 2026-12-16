@@ -33,6 +33,8 @@ pub struct Config {
     pub theme: String,
     /// Le dock se cache en bas de l'écran quand la souris s'en éloigne.
     pub auto_hide: bool,
+    /// Verre liquide : le dock déforme ce qu'il y a derrière lui (capture d'écran en continu).
+    pub liquid_glass: bool,
     /// Barre des tâches Windows en verre, quand elle est affichée.
     pub taskbar_glass: bool,
     /// Le premier lancement (accueil) est passé.
@@ -51,6 +53,7 @@ impl Default for Config {
             theme: "dark".into(),
             auto_hide: false,
             taskbar_glass: true,
+            liquid_glass: true,
             welcomed: false,
         }
     }

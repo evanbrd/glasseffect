@@ -37,6 +37,10 @@ Les réglages sont dans `%APPDATA%\com.evanbrd.glasseffect\config.json`.
 
 Le dock est fait pour se faire oublier :
 - une seule vue web (l'interface) ; les trois verres sont de simples fenêtres floutées par Windows ;
+- verre liquide (option, activé par défaut) : petite capture, en demi-taille, de ce qui est derrière
+  le dock, 4 fois par seconde au repos et 12 fois quand la souris est dessus ; arrêtée quand le
+  dock est masqué ou en plein écran. Le dock est exclu de ses propres captures, sauf pendant
+  une capture d'écran de l'utilisateur (Impr. écran, Win+Maj+S) pour qu'il y apparaisse ;
 - la liste des fenêtres est mise à jour quand Windows signale un changement, pas en boucle ;
 - la souris n'est surveillée finement que près du dock ;
 - en plein écran (jeu, vidéo), le dock se cache et se met en veille ;

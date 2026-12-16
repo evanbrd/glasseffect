@@ -21,6 +21,7 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
 static OTHER_KEY: AtomicBool = AtomicBool::new(false);
 static CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+static ON_SCREENSHOT: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
@@ -44,6 +45,21 @@ fn send_mask_key() {
 }
 
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // Impr. écran ou Win+Maj+S : l'utilisateur fait une capture d'écran.
+    if code >= 0 {
+        let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
+        let msg = wparam.0 as u32;
+        if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT, VK_SNAPSHOT};
+            let shift = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;
+            let snip = kb.vkCode == b'S' as u32 && shift && WIN_DOWN.load(Ordering::Relaxed);
+            if kb.vkCode == VK_SNAPSHOT.0 as u32 || snip {
+                if let Some(cb) = ON_SCREENSHOT.get() {
+                    cb();
+                }
+            }
+        }
+    }
     if code >= 0 && ENABLED.load(Ordering::Relaxed) {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
@@ -73,8 +89,12 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
 
 /// Installe le crochet clavier et les événements de fenêtres sur un fil à part
 /// (il leur faut une boucle de messages).
-pub fn install(on_win_key: impl Fn() + Send + Sync + 'static) {
+pub fn install(
+    on_win_key: impl Fn() + Send + Sync + 'static,
+    on_screenshot: impl Fn() + Send + Sync + 'static,
+) {
     let _ = CALLBACK.set(Box::new(on_win_key));
+    let _ = ON_SCREENSHOT.set(Box::new(on_screenshot));
     std::thread::spawn(|| unsafe {
         let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
         super::events::install();

@@ -1,0 +1,87 @@
+// Verre liquide (option) : le dock affiche, flouté, ce qui se trouve derrière lui,
+// avec des bords qui grossissent et décalent l'image comme une lentille.
+// La capture est petite (moitié de la taille ou moins) et lente au repos.
+
+const LQ_PAD = 20; // marge capturée autour du dock (px CSS)
+const LQ_BLUR_BLEED = 10; // débord de la couche floutée
+let lqBusy = false;
+let lqTimer = null;
+let lqActive = false;
+
+function liquidActive() {
+  return !!config && config.liquid_glass && !tucked;
+}
+
+function liquidTargets() {
+  return [$panel, $live].filter((el) => !el.hidden);
+}
+
+function ensureLiquidLayers(el) {
+  let lq = el.querySelector(":scope > .lq");
+  if (!lq) {
+    lq = document.createElement("div");
+    lq.className = "lq";
+    lq.innerHTML = '<div class="lq-base"></div><div class="lq-rim"><div class="lq-rim-img"></div></div>';
+    el.prepend(lq);
+  }
+  return lq;
+}
+
+async function liquidTick() {
+  if (lqBusy || !liquidActive() || document.hidden) return;
+  const targets = liquidTargets();
+  if (!targets.length) return;
+  lqBusy = true;
+  try {
+    const rects = targets.map((el) => el.getBoundingClientRect());
+    const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - LQ_PAD);
+    const top = Math.max(0, Math.min(...rects.map((r) => r.top)) - LQ_PAD);
+    const right = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + LQ_PAD);
+    const bottom = Math.min(window.innerHeight, Math.max(...rects.map((r) => r.bottom)) + LQ_PAD);
+    const rect = { x: left, y: top, width: right - left, height: bottom - top };
+    const url = await invoke("capture_behind", { rect });
+    if (url && liquidActive()) {
+      const img = `url("${url}")`;
+      const size = `${rect.width}px ${rect.height}px`;
+      targets.forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const lq = ensureLiquidLayers(el);
+        const base = lq.firstElementChild;
+        const rim = lq.querySelector(".lq-rim-img");
+        base.style.backgroundImage = img;
+        base.style.backgroundSize = size;
+        base.style.backgroundPosition = `${rect.x - r.left + LQ_BLUR_BLEED}px ${rect.y - r.top + LQ_BLUR_BLEED}px`;
+        rim.style.backgroundImage = img;
+        rim.style.backgroundSize = size;
+        rim.style.backgroundPosition = `${rect.x - r.left}px ${rect.y - r.top}px`;
+      });
+      setLiquidClass(true);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  lqBusy = false;
+}
+
+function setLiquidClass(on) {
+  if (lqActive === on) return;
+  lqActive = on;
+  document.body.classList.toggle("liquid", on);
+  // Le verre de Windows n'est plus utile sous le dock : le verre liquide le remplace.
+  lastPanel = lastLive = "";
+  reportLayout();
+}
+
+// Plus d'images par seconde seulement quand la souris est sur le dock.
+function liquidLoop() {
+  clearTimeout(lqTimer);
+  if (!liquidActive()) {
+    setLiquidClass(false);
+    lqTimer = setTimeout(liquidLoop, 500);
+    return;
+  }
+  liquidTick();
+  lqTimer = setTimeout(liquidLoop, hovering || pointerInside ? 80 : 250);
+}
+
+liquidLoop();

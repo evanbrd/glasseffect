@@ -371,7 +371,8 @@ function reportLayout() {
     const pk = JSON.stringify(panel);
     if (pk !== lastPanel) {
       lastPanel = pk;
-      invoke("set_glass", { label: "glass-dock", rect: panel, radius: RADIUS }).catch(console.error);
+      const liquid = typeof lqActive !== "undefined" && lqActive;
+      invoke("set_glass", { label: "glass-dock", rect: liquid ? null : panel, radius: RADIUS }).catch(console.error);
     }
 
     const popup =
@@ -391,7 +392,8 @@ function reportLayout() {
     const lk = JSON.stringify(live);
     if (lk !== lastLive) {
       lastLive = lk;
-      invoke("set_glass", { label: "glass-live", rect: live, radius: live ? live.height / 2 : 0 }).catch(console.error);
+      const liquid = typeof lqActive !== "undefined" && lqActive;
+      invoke("set_glass", { label: "glass-live", rect: liquid ? null : live, radius: live ? live.height / 2 : 0 }).catch(console.error);
     }
 
     const z = hoverZone();

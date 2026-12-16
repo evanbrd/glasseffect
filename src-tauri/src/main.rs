@@ -50,6 +50,8 @@ struct AppState {
     popup_open: AtomicBool,
     /// Dock caché (une app est en plein écran).
     hidden: AtomicBool,
+    /// Capture d'écran de l'utilisateur en cours : le dock doit y apparaître.
+    screenshot_until: Mutex<Option<Instant>>,
     icon_cache: Mutex<HashMap<String, String>>,
     /// Liste des apps du menu, gardée quelques secondes.
     app_list: Mutex<Option<(std::time::Instant, Vec<win::launcher::AppEntry>)>>,
@@ -81,6 +83,7 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
     }
     win::hotkey::set_enabled(config.win_key_launcher);
     apply_theme(&app, &config.theme);
+    set_capture_exclusion(&app, config.liquid_glass);
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
     Ok(())
@@ -243,6 +246,41 @@ fn set_autostart(on: bool) -> Result<(), String> {
     win::autostart::set_enabled(on)
 }
 
+// ---------- Verre liquide ----------
+
+/// Exclut (ou non) le dock et ses verres des captures d'écran.
+fn set_capture_exclusion(app: &AppHandle, exclude: bool) {
+    if let Some(h) = app.get_webview_window("dock").as_ref().and_then(win::window_hwnd) {
+        win::capture::exclude_from_capture(h, exclude);
+    }
+    for label in GLASS_WINDOWS {
+        if let Some(h) = app.get_window(label).as_ref().and_then(win::plain_hwnd) {
+            win::capture::exclude_from_capture(h, exclude);
+        }
+    }
+}
+
+/// L'utilisateur fait une capture d'écran : on montre le dock pendant 15 s.
+fn begin_user_screenshot(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    *state.screenshot_until.lock().unwrap() = Some(Instant::now() + Duration::from_secs(15));
+    set_capture_exclusion(app, false);
+}
+
+#[tauri::command]
+async fn capture_behind(app: AppHandle, state: State<'_, AppState>, rect: CssRect) -> Result<Option<String>, String> {
+    if state.hidden.load(Ordering::Relaxed)
+        || !state.config.lock().unwrap().liquid_glass
+        || state.screenshot_until.lock().unwrap().is_some()
+    {
+        return Ok(None);
+    }
+    let dock = app.get_webview_window("dock").ok_or("dock absent")?;
+    let Some(r) = to_screen(&dock, rect) else { return Ok(None) };
+    let scale = (dock.scale_factor().unwrap_or(1.0) * 2.0).round().max(2.0) as i32;
+    blocking(move || win::capture::grab(r.x, r.y, r.w, r.h, scale)).await
+}
+
 // ---------- Menu des apps ----------
 
 #[tauri::command]
@@ -376,9 +414,12 @@ fn power(action: String) -> Result<(), String> {
 
 /// Ouvre une page des Paramètres Windows ou un outil système (ms-settings:, ms-screenclip:…).
 #[tauri::command]
-fn open_uri(uri: String) -> Result<(), String> {
+fn open_uri(app: AppHandle, uri: String) -> Result<(), String> {
     if !uri.starts_with("ms-") {
         return Err("adresse refusée".into());
+    }
+    if uri.starts_with("ms-screenclip") {
+        begin_user_screenshot(&app);
     }
     apps::launch(&uri, "")
 }
@@ -483,6 +524,21 @@ fn spawn_watcher(app: AppHandle) {
                 }
             }
 
+            // Fin de la capture d'écran de l'utilisateur : le dock redevient invisible aux captures.
+            let ended = {
+                let mut until = state.screenshot_until.lock().unwrap();
+                match *until {
+                    Some(t) if Instant::now() >= t => {
+                        *until = None;
+                        true
+                    }
+                    _ => false,
+                }
+            };
+            if ended && state.config.lock().unwrap().liquid_glass {
+                set_capture_exclusion(&app, true);
+            }
+
             // Barre des tâches : recachée si l'Explorateur la remet, ou gardée en verre
             // (Windows remet parfois sa couleur, d'où le rappel régulier).
             if last_taskbar.elapsed() >= Duration::from_millis(500) {
@@ -552,6 +608,7 @@ fn main() {
             let config = config::load(app.handle());
             let config_win_key = config.win_key_launcher;
             let config_theme = config.theme.clone();
+            let config_liquid = config.liquid_glass;
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
             }
@@ -560,6 +617,7 @@ fn main() {
                 hit_rect: Mutex::new(None),
                 popup_open: AtomicBool::new(false),
                 hidden: AtomicBool::new(false),
+                screenshot_until: Mutex::new(None),
                 icon_cache: Mutex::new(HashMap::new()),
                 app_list: Mutex::new(None),
             });
@@ -587,10 +645,15 @@ fn main() {
             apply_theme(app.handle(), &config_theme);
 
             let handle = app.handle().clone();
+            let handle2 = app.handle().clone();
             win::hotkey::set_enabled(config_win_key);
-            win::hotkey::install(move || {
-                let _ = handle.emit_to("dock", "toggle-launcher", ());
-            });
+            win::hotkey::install(
+                move || {
+                    let _ = handle.emit_to("dock", "toggle-launcher", ());
+                },
+                move || begin_user_screenshot(&handle2),
+            );
+            set_capture_exclusion(app.handle(), config_liquid);
 
             win::events::set_foreground(apps::foreground_window());
             place_dock(&dock)?;
@@ -627,6 +690,7 @@ fn main() {
             list_apps,
             launch_admin,
             focus_dock,
+            capture_behind,
             get_autostart,
             set_autostart,
             set_hit_rect,
