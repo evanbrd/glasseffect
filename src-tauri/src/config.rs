@@ -43,6 +43,10 @@ pub struct Config {
     pub window_glass: Vec<String>,
     /// Opacité de ces fenêtres, de 30 à 100 %.
     pub window_opacity: u32,
+    /// Spotify retiré une fois des fenêtres en verre (il était coché par défaut en 0.1.37).
+    /// (Absent d'une ancienne config = faux, pour que le retrait se fasse.)
+    #[serde(default)]
+    pub spotify_glass_fixed: bool,
     /// Le premier lancement (accueil) est passé.
     pub welcomed: bool,
 }
@@ -61,8 +65,9 @@ impl Default for Config {
             taskbar_glass: true,
             liquid_glass: true,
             bg_opacity: 50,
-            window_glass: vec!["explorer.exe".into(), "spotify.exe".into()],
+            window_glass: vec!["explorer.exe".into()],
             window_opacity: 85,
+            spotify_glass_fixed: true,
             welcomed: false,
         }
     }
@@ -94,10 +99,16 @@ fn config_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub fn load(app: &AppHandle) -> Config {
-    config_path(app)
+    let mut config: Config = config_path(app)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if !config.spotify_glass_fixed {
+        config.window_glass.retain(|e| e != "spotify.exe");
+        config.spotify_glass_fixed = true;
+        let _ = save(app, &config);
+    }
+    config
 }
 
 pub fn save(app: &AppHandle, config: &Config) -> Result<(), String> {

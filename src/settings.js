@@ -265,7 +265,7 @@ for (const b of s$All(".set-nav button")) b.addEventListener("click", () => show
 
 // ---------- Fenêtres en verre ----------
 
-const KNOWN_GLASS = { "explorer.exe": "Explorateur de fichiers", "spotify.exe": "Spotify" };
+const KNOWN_GLASS = { "explorer.exe": "Explorateur de fichiers" };
 const exeName = (p) => (p || "").split(/[\\/]/).pop().toLowerCase();
 
 function glassAppName(exe) {
