@@ -321,6 +321,12 @@ fn launch_admin(path: String) -> Result<(), String> {
     win::launcher::launch_as_admin(&path)
 }
 
+/// Menu des apps ouvert/fermé : ses frappes passent par notre crochet clavier.
+#[tauri::command]
+fn launcher_keys(on: bool) {
+    win::hotkey::set_capture(on);
+}
+
 /// Donne le clavier au dock (pour taper dans la recherche).
 #[tauri::command]
 fn focus_dock(app: AppHandle) {
@@ -691,6 +697,10 @@ fn main() {
 
             let handle = app.handle().clone();
             let handle2 = app.handle().clone();
+            let handle3 = app.handle().clone();
+            win::hotkey::set_key_handler(move |k| {
+                let _ = handle3.emit_to("dock", "launcher-key", k);
+            });
             win::hotkey::set_enabled(config_win_key);
             win::hotkey::install(
                 move || {
@@ -711,6 +721,7 @@ fn main() {
             save_config,
             app_version,
             restore_focus,
+            launcher_keys,
             check_update,
             install_update,
             list_windows,

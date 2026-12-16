@@ -34,7 +34,11 @@ function placeLauncher() {
   reportLayout();
 }
 
-async function openLauncher() {
+// viaKey : ouvert par la touche Windows. Le dock ne passe alors PAS au premier plan
+// (ça réveillait le menu Démarrer) : les frappes arrivent par notre crochet clavier.
+let typingByHook = false;
+
+async function openLauncher(viaKey = false) {
   if (tucked) setTucked(false);
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
@@ -49,7 +53,9 @@ async function openLauncher() {
   $search.value = "";
   placeLauncher();
   popIn($launcher, $launcherBtn);
-  invoke("focus_dock").finally(() => $search.focus());
+  typingByHook = viaKey === true;
+  if (typingByHook) invoke("launcher_keys", { on: true }).catch(() => {});
+  else $search.focus();
   try {
     allApps = await invoke("list_apps");
   } catch (e) {
@@ -61,6 +67,8 @@ async function openLauncher() {
 function closeLauncher(keepFocus = false) {
   if (!launcherOpen) return;
   launcherOpen = false;
+  if (typingByHook) invoke("launcher_keys", { on: false }).catch(() => {});
+  typingByHook = false;
   popOut($launcher);
   $launcherBtn.classList.remove("active");
   reportLayout();
@@ -68,15 +76,30 @@ function closeLauncher(keepFocus = false) {
   if (!keepFocus) invoke("restore_focus").catch(() => {});
 }
 
-function toggleLauncher() {
-  launcherOpen ? closeLauncher() : openLauncher();
+function toggleLauncher(viaKey = false) {
+  launcherOpen ? closeLauncher() : openLauncher(viaKey);
 }
 
 $launcherBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   toggleLauncher();
 });
-listen("toggle-launcher", toggleLauncher);
+listen("toggle-launcher", () => toggleLauncher(true));
+
+// Frappes envoyées par le crochet clavier (« =x » pour un caractère, sinon le nom de la touche).
+listen("launcher-key", (e) => {
+  if (!launcherOpen) return;
+  const k = e.payload;
+  if (k.startsWith("=")) {
+    $search.value += k.slice(1);
+    filter();
+  } else if (k === "Backspace") {
+    $search.value = $search.value.slice(0, -1);
+    filter();
+  } else {
+    handleSearchKey(k.replace(/^\+/, ""), false);
+  }
+});
 
 document.addEventListener("mousedown", (e) => {
   if (!launcherOpen) return;
@@ -162,23 +185,27 @@ function select(i, scroll = true) {
   if (scroll) $grid.children[selected]?.scrollIntoView({ block: "nearest" });
 }
 
-$search.addEventListener("keydown", (e) => {
+function handleSearchKey(key, admin) {
   const moves = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS };
-  if (e.key in moves) {
-    e.preventDefault();
-    select(selected + moves[e.key]);
-  } else if (e.key === "Enter") {
-    e.preventDefault();
-    if (shown[selected]) launchApp(shown[selected], e.ctrlKey && e.shiftKey);
-  } else if (e.key === "Escape") {
-    e.preventDefault();
+  if (key in moves) {
+    select(selected + moves[key]);
+  } else if (key === "Enter") {
+    if (shown[selected]) launchApp(shown[selected], admin);
+  } else if (key === "Escape") {
     if ($search.value) {
       $search.value = "";
       filter();
     } else {
       closeLauncher();
     }
+  } else {
+    return false;
   }
+  return true;
+}
+
+$search.addEventListener("keydown", (e) => {
+  if (handleSearchKey(e.key, e.ctrlKey && e.shiftKey)) e.preventDefault();
 });
 
 // ---------- Actions ----------

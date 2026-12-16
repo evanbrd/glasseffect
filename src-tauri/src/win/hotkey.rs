@@ -15,6 +15,64 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
+/// Notre menu des apps est ouvert : on lui envoie les frappes nous-mêmes, sans
+/// jamais faire passer le dock au premier plan (c'est ce qui réveillait le menu Démarrer).
+static CAPTURE: AtomicBool = AtomicBool::new(false);
+static ON_KEY: OnceLock<Box<dyn Fn(String) + Send + Sync>> = OnceLock::new();
+const WM_TYPED: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 7;
+
+pub fn set_capture(on: bool) {
+    CAPTURE.store(on, Ordering::Relaxed);
+}
+
+pub fn set_key_handler(f: impl Fn(String) + Send + Sync + 'static) {
+    let _ = ON_KEY.set(Box::new(f));
+}
+
+/// Nom de touche (comme en JavaScript) ou caractère tapé.
+fn key_text(vk: u32, scan: u32, shift: bool, caps: bool, altgr: bool) -> Option<String> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayout, ToUnicodeEx};
+    let named = match vk {
+        0x08 => "Backspace",
+        0x0D => "Enter",
+        0x1B => "Escape",
+        0x25 => "ArrowLeft",
+        0x26 => "ArrowUp",
+        0x27 => "ArrowRight",
+        0x28 => "ArrowDown",
+        0x2E => "Delete",
+        0x09 => "Tab",
+        _ => "",
+    };
+    if !named.is_empty() {
+        return Some(format!("{}{named}", if shift { "+" } else { "" }));
+    }
+    let mut state = [0u8; 256];
+    if shift {
+        state[0x10] = 0x80;
+    }
+    if caps {
+        state[0x14] = 0x01;
+    }
+    if altgr {
+        state[0x11] = 0x80;
+        state[0x12] = 0x80;
+    }
+    let mut buf = [0u16; 8];
+    unsafe {
+        let fg = windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow();
+        let thread = windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(fg, None);
+        let layout = GetKeyboardLayout(thread);
+        let n = ToUnicodeEx(vk, scan, &state, &mut buf, 0, Some(layout));
+        if n > 0 {
+            let s = String::from_utf16_lossy(&buf[..n as usize]);
+            if s.chars().all(|c| !c.is_control()) {
+                return Some(format!("={s}"));
+            }
+        }
+    }
+    None
+}
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
 static OTHER_KEY: AtomicBool = AtomicBool::new(false);
 static CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
@@ -278,6 +336,29 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
 
+        // Menu des apps ouvert : les frappes (sans Ctrl, Alt ni Windows) vont à notre recherche.
+        if CAPTURE.load(Ordering::Relaxed) && !injected && !is_win && !WIN_DOWN.load(Ordering::Relaxed) {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CAPITAL, VK_LCONTROL, VK_LMENU, VK_RMENU, VK_SHIFT};
+            let held = |k: i32| (GetAsyncKeyState(k) as u16 & 0x8000) != 0;
+            let altgr = held(VK_RMENU.0 as i32);
+            let ctrl = held(VK_LCONTROL.0 as i32) && !altgr;
+            let alt = held(VK_LMENU.0 as i32);
+            let vk = kb.vkCode;
+            let modifier = matches!(vk, 0x10 | 0x11 | 0x12 | 0x14 | 0xA0..=0xA5);
+            if !ctrl && !alt && !modifier {
+                if down {
+                    let shift = held(VK_SHIFT.0 as i32);
+                    let caps = (GetKeyState(VK_CAPITAL.0 as i32) & 1) != 0;
+                    let packed = (vk as usize & 0xff)
+                        | ((kb.scanCode as usize & 0xffff) << 8)
+                        | ((shift as usize) << 24)
+                        | ((caps as usize) << 25)
+                        | ((altgr as usize) << 26);
+                    post(WM_TYPED, WPARAM(packed), LPARAM(0));
+                }
+                return LRESULT(1);
+            }
+        }
         if !injected && is_win && down {
             // Windows ne voit pas l'appui sur la touche Windows tant qu'on ne sait pas
             // si c'est un raccourci (Win+E…) ou un appui seul (menu du dock).
@@ -364,6 +445,20 @@ pub fn install(
                     }
                     WM_REPLAY_COMBO => {
                         replay_combo(msg.wParam, msg.lParam);
+                        continue;
+                    }
+                    WM_TYPED => {
+                        let w = msg.wParam.0;
+                        let text = key_text(
+                            (w & 0xff) as u32,
+                            ((w >> 8) & 0xffff) as u32,
+                            (w >> 24) & 1 == 1,
+                            (w >> 25) & 1 == 1,
+                            (w >> 26) & 1 == 1,
+                        );
+                        if let (Some(t), Some(cb)) = (text, ON_KEY.get()) {
+                            cb(t);
+                        }
                         continue;
                     }
                     WM_MASK => {
