@@ -33,6 +33,20 @@ static LAST_WIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 const WM_SCREENSHOT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
 const WM_REHOOK: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 4;
 const WM_LOG: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 5;
+const WM_MASK: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 6;
+/// Touche virtuelle non attribuée, sans effet dans les applications.
+const VK_MASK: u16 = 0xE8;
+
+fn send_mask() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_KEYUP;
+    let inputs = [
+        key_input(VK_MASK, 0, KEYBD_EVENT_FLAGS(0)),
+        key_input(VK_MASK, 0, KEYEVENTF_KEYUP),
+    ];
+    unsafe {
+        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
+    }
+}
 
 /// Journal de la touche Windows (pour comprendre un menu Démarrer qui s'ouvre
 /// quand même) : %LOCALAPPDATA%\GlassEffect\touche-windows.log, 64 Ko au plus.
@@ -97,22 +111,18 @@ fn now_ms() -> u64 {
 }
 
 /// Le menu Démarrer (ou la recherche) vient de passer devant alors que la touche
-/// Windows doit ouvrir notre menu : on le referme aussitôt. Si notre crochet n'a
-/// pas vu l'appui (il arrive que Windows le saute), on ouvre/ferme notre menu à sa place.
+/// Windows doit ouvrir notre menu : on le referme aussitôt.
 pub fn start_menu_appeared() {
     if !ENABLED.load(Ordering::Relaxed) {
         return;
     }
     let last = LAST_WIN.load(Ordering::Relaxed);
-    let seen = last != 0 && now_ms().saturating_sub(last) < 250;
     write_log(&format!(
         "MENU DEMARRER apparu (dernier appui vu il y a {} ms) -> referme",
         now_ms().saturating_sub(last)
     ));
+    // On le referme seulement : ouvrir/fermer notre menu ici créait des allers-retours.
     dismiss_start();
-    if !seen {
-        post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
-    }
     // Remet notre crochet en tête de la chaîne, au cas où il aurait sauté.
     post_hook(WM_REHOOK);
 }
@@ -210,6 +220,10 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
             if !WIN_DOWN.swap(true, Ordering::Relaxed) {
                 OTHER_KEY.store(false, Ordering::Relaxed);
                 WIN_VK.store(kb.vkCode, Ordering::Relaxed);
+                // Le menu Démarrer arrive parfois à voir la touche malgré tout. On glisse
+                // une touche « muette » juste après l'appui : pour lui ce n'est plus un
+                // appui seul sur Windows, donc il ne s'ouvre pas.
+                post(WM_MASK, WPARAM(0), LPARAM(0));
             }
             LAST_WIN.store(now_ms(), Ordering::Relaxed);
             log_key(1, kb, msg);
@@ -286,6 +300,10 @@ pub fn install(
                     }
                     WM_REPLAY_COMBO => {
                         replay_combo(msg.wParam, msg.lParam);
+                        continue;
+                    }
+                    WM_MASK => {
+                        send_mask();
                         continue;
                     }
                     WM_LOG => {
