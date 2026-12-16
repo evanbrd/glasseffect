@@ -74,7 +74,16 @@ unsafe extern "system" fn on_event(
         }
         return;
     }
-    // Seules les fenêtres principales comptent (pas les boutons, menus…).
+    // Windows réaffiche sa barre des tâches : on la recache tout de suite (avant, on
+    // attendait jusqu'à 0,5 s, assez pour que la souris sur notre dock ouvre la recherche).
+    if event == windows::Win32::UI::WindowsAndMessaging::EVENT_OBJECT_SHOW
+        && super::taskbar::wants_hidden()
+        && super::taskbar::is_taskbar_class(&super::apps::class_name(hwnd))
+    {
+        let _ = windows::Win32::UI::WindowsAndMessaging::ShowWindow(hwnd, windows::Win32::UI::WindowsAndMessaging::SW_HIDE);
+        return;
+    }
+        // Seules les fenêtres principales comptent (pas les boutons, menus…).
     if GetAncestor(hwnd, GA_ROOT) == hwnd {
         WINDOWS_CHANGED.store(true, Ordering::Relaxed);
     }

@@ -34,8 +34,107 @@ fn taskbars() -> Vec<HWND> {
     list
 }
 
+static WANT_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// La barre des tâches doit-elle rester cachée ? (lu à chaque fois que Windows la réaffiche)
+pub fn wants_hidden() -> bool {
+    WANT_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn is_taskbar_class(class: &str) -> bool {
+    CLASSES.contains(&class)
+}
+
+// ---------- Zone de recherche de la barre des tâches ----------
+// Windows 11 ouvre la recherche dès que la souris SURVOLE la zone de recherche de sa
+// barre des tâches. Notre dock est juste à cet endroit : dès que Windows réaffichait
+// sa barre (même un instant), la recherche s'ouvrait toute seule. Tant que la barre
+// est cachée, on retire donc cette zone (réglage de l'utilisateur, remis à l'identique ensuite).
+
+mod searchbox {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW, RegSetValueExW, HKEY,
+        HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE,
+    };
+
+    const SEARCH: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Search");
+    const OURS: PCWSTR = w!("Software\\GlassEffect");
+    const VALUE: PCWSTR = w!("SearchboxTaskbarMode");
+
+    fn open(path: PCWSTR) -> Option<HKEY> {
+        let mut key = HKEY::default();
+        unsafe {
+            RegCreateKeyExW(HKEY_CURRENT_USER, path, None, None, REG_OPTION_NON_VOLATILE, KEY_READ | KEY_WRITE, None, &mut key, None)
+        }
+        .is_ok()
+        .then_some(key)
+    }
+
+    fn read(key: HKEY) -> Option<u32> {
+        let mut v = 0u32;
+        let mut len = 4u32;
+        unsafe { RegQueryValueExW(key, VALUE, None, None, Some(&mut v as *mut u32 as *mut u8), Some(&mut len)) }
+            .is_ok()
+            .then_some(v)
+    }
+
+    fn write(key: HKEY, v: u32) {
+        unsafe {
+            let _ = RegSetValueExW(key, VALUE, None, REG_DWORD, Some(&v.to_le_bytes()));
+        }
+    }
+
+    fn notify() {
+        use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+        let area = super::super::to_wide("TraySettings");
+        unsafe {
+            let _ = SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SETTINGCHANGE,
+                windows::Win32::Foundation::WPARAM(0),
+                windows::Win32::Foundation::LPARAM(area.as_ptr() as isize),
+                SMTO_ABORTIFHUNG,
+                500,
+                None,
+            );
+        }
+    }
+
+    /// Retire la zone de recherche (en gardant l'ancien réglage) ou la remet.
+    pub fn set_hidden(hidden: bool) {
+        let (Some(search), Some(ours)) = (open(SEARCH), open(OURS)) else { return };
+        let saved = read(ours);
+        if hidden && saved.is_none() {
+            let current = read(search).unwrap_or(1);
+            if current != 0 {
+                write(ours, current);
+                write(search, 0);
+                notify();
+            }
+        } else if !hidden {
+            if let Some(old) = saved {
+                write(search, old);
+                unsafe {
+                    let _ = RegDeleteValueW(ours, VALUE);
+                }
+                notify();
+            }
+        }
+        unsafe {
+            let _ = RegCloseKey(search);
+            let _ = RegCloseKey(ours);
+        }
+    }
+}
+
 /// Affiche ou cache toutes les barres des tâches.
 pub fn set_visible(visible: bool) {
+    let was = WANT_HIDDEN.swap(!visible, std::sync::atomic::Ordering::Relaxed);
+    if was == visible {
+        // Changement d'état : on retire ou remet la zone de recherche une seule fois.
+        searchbox::set_hidden(!visible);
+    }
     for h in taskbars() {
         unsafe {
             let shown = IsWindowVisible(h).as_bool();
