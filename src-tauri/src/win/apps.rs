@@ -279,8 +279,13 @@ pub fn file_description(path: &str) -> Option<String> {
             return None;
         }
         let slice = std::slice::from_raw_parts(ptr as *const u16, len as usize);
-        let s = String::from_utf16_lossy(slice)
-            .trim_end_matches('\0')
+        // Le texte s'arrête au premier zéro : certains exe (Spotify) annoncent une
+        // longueur qui déborde sur les données suivantes.
+        let end = slice.iter().position(|&c| c == 0).unwrap_or(slice.len());
+        let s = String::from_utf16_lossy(&slice[..end])
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect::<String>()
             .trim()
             .to_string();
         (!s.is_empty()).then_some(s)
