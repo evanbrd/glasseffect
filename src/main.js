@@ -302,7 +302,10 @@ $panel.addEventListener("drop", (e) => {
 
 // ---------- Effet loupe ----------
 
+let magX = 0; // position de la souris pendant l'effet loupe
+
 function magnify(clientX) {
+  magX = clientX;
   const s = iconSize();
   const children = [...$items.children];
   let x = 0;
@@ -521,35 +524,26 @@ function dockShape() {
       if (step[x] < v) step[x] = v;
     }
   }
-  // Adoucit les creux entre deux bosses (fermeture par un petit disque).
-  const disk = (R) => Array.from({ length: 2 * R + 1 }, (_, i) => Math.sqrt(R * R - (i - R) ** 2) - R);
-  const dilate = (f, k, R) => {
-    const g = new Float32Array(n);
+  // Forme de bulle : une cloche douce centrée sur la souris, qui monte progressivement
+  // depuis le dock jusqu'au-dessus de l'icône la plus grosse.
+  let peak = rest;
+  for (let x = 0; x < n; x++) if (step[x] > peak) peak = step[x];
+  const m = magX - pr.left;
+  const h = new Float32Array(n);
+  const bell = (half) => {
+    let ok = true;
     for (let x = 0; x < n; x++) {
-      let m = -1e9;
-      for (let d = -R; d <= R; d++) {
-        const v = f[Math.min(n - 1, Math.max(0, x + d))] + k[d + R];
-        if (v > m) m = v;
-      }
-      g[x] = m;
+      const d = Math.abs(x - m) / half;
+      const k = d < 1 ? (Math.cos(d * Math.PI) + 1) / 2 : 0;
+      h[x] = rest + (peak - rest) * k;
+      if (h[x] < step[x] - 0.5) ok = false;
     }
-    return g;
+    return ok;
   };
-  const erode = (f, k, R) => {
-    const g = new Float32Array(n);
-    for (let x = 0; x < n; x++) {
-      let m = 1e9;
-      for (let d = -R; d <= R; d++) {
-        const v = f[Math.min(n - 1, Math.max(0, x + d))] - k[d + R];
-        if (v < m) m = v;
-      }
-      g[x] = m;
-    }
-    return g;
-  };
-  const k = disk(7);
-  const h = erode(dilate(step, k, 7), k, 7);
-  for (let x = 0; x < n; x++) h[x] = Math.min(H, Math.max(rest, h[x], step[x]));
+  // La cloche s'élargit juste assez pour que toutes les icônes grossies restent dedans.
+  for (let f = 1; f <= 4 && !bell(iconSize() * 2.6 * f); f += 0.1);
+  // Une icône ne dépasse jamais : si elle touche le bord, la cloche s'élargit autour d'elle.
+  for (let x = 0; x < n; x++) h[x] = Math.min(H, Math.max(h[x], step[x]));
 
   // Contour : haut (avec les coins arrondis du dock), puis le bas arrondi.
   const R = RADIUS;
