@@ -611,7 +611,7 @@ $panel.addEventListener("contextmenu", (e) => {
       },
       {
         label: config.win_key_launcher
-          ? "Touche Windows : ouvrir le menu Démarrer"
+          ? "Touche Windows : revenir au menu Démarrer de Windows"
           : "Touche Windows : ouvrir le menu des apps du dock",
         action: () => {
           config.win_key_launcher = !config.win_key_launcher;
