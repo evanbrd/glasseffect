@@ -84,7 +84,6 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
     win::hotkey::set_enabled(config.win_key_launcher);
     apply_theme(&app, &config.theme, config.bg_opacity);
     set_capture_exclusion(&app, config.liquid_glass);
-    win::winglass::set(&config.window_glass, config.window_opacity, config.theme != "light");
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
     Ok(())
@@ -227,8 +226,8 @@ fn set_glass(
 /// Teinte du verre : sombre ou clair. Le flou lui-même vient de Windows.
 fn apply_theme(app: &AppHandle, theme: &str, opacity: u32) {
     let dark = theme != "light";
-    // Le réglage « opacité du fond » (50 = d'origine) épaissit ou allège le voile.
-    let f = opacity.min(100) as f64 / 50.0;
+    // Le réglage « opacité du fond » : 0 = verre clair, 100 = voile d'origine.
+    let f = opacity.min(100) as f64 / 100.0;
     let alpha = |base: f64| (base * f).round().clamp(0.0, 230.0) as u8;
     // Couleur ABGR : voile très léger pour que le verre reste bien transparent.
     let clear_tint: u32 = if dark {
@@ -512,7 +511,6 @@ fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>, p
 
 #[tauri::command]
 fn quit(app: AppHandle) {
-    win::winglass::clear_all();
     win::taskbar::set_glass(false, true);
     win::taskbar::set_visible(true);
     app.exit(0);
@@ -692,8 +690,7 @@ fn main() {
             let config_theme = config.theme.clone();
             let config_opacity = config.bg_opacity;
             let config_liquid = config.liquid_glass;
-            win::winglass::set(&config.window_glass, config.window_opacity, config.theme != "light");
-            win::winglass::start();
+            std::thread::spawn(win::winglass::reset_old_glass);
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
             }
@@ -796,8 +793,7 @@ fn main() {
         .expect("impossible de démarrer GlassEffect")
         .run(|_app, event| {
             if let RunEvent::Exit = event {
-                win::winglass::clear_all();
-                win::taskbar::set_glass(false, true);
+                            win::taskbar::set_glass(false, true);
                 win::taskbar::set_visible(true);
             }
         });

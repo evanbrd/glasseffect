@@ -807,10 +807,10 @@ function tickClock() {
   $clock.querySelector(".date").textContent = now.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 }
 
-// Opacité du fond des panneaux (réglage 0-100, 50 = d'origine).
+// Opacité du fond des panneaux (0 = flou seul, 100 = fond sombre d'origine).
 function applyBgOpacity() {
   const v = config.bg_opacity ?? 50;
-  document.documentElement.style.setProperty("--bg-a", String(v / 50));
+  document.documentElement.style.setProperty("--bg-a", String(v / 100));
 }
 
 async function init() {

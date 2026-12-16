@@ -17,7 +17,6 @@ $settings.innerHTML = `
       <div class="set-title">Réglages</div>
       <button data-tab="look" class="on">Apparence</button>
       <button data-tab="dock">Dock</button>
-      <button data-tab="windows">Fenêtres en verre</button>
       <button data-tab="winkey">Touche Windows</button>
       <button data-tab="system">Système</button>
     </nav>
@@ -40,7 +39,7 @@ $settings.innerHTML = `
           </label>
           <label class="set-row toggle"><span>Verre liquide <small class="set-note">(un peu plus gourmand)</small></span><input type="checkbox" id="set-liquid" /></label>
         </div>
-        <p class="set-help">L'opacité règle le fond du dock et de tous ses menus : à gauche on voit à travers, à droite le fond est presque plein.</p>
+        <p class="set-help">L'opacité règle le fond du dock, du menu des apps, du lecteur et de tous les menus : à 0 % on ne garde que le flou, à 100 % le fond est sombre.</p>
       </section>
 
       <section data-tab="dock" hidden>
@@ -64,22 +63,6 @@ $settings.innerHTML = `
           <label class="set-row toggle" id="row-tbglass"><span>Barre des tâches Windows en verre</span><input type="checkbox" id="set-tbglass" /></label>
         </div>
         <p class="set-help">Glisse une icône pour la déplacer, ou glisse une app depuis le menu des apps pour l'ajouter.</p>
-      </section>
-
-      <section data-tab="windows" hidden>
-        <h2>Fenêtres en verre</h2>
-        <div class="set-group">
-          <label class="set-row">
-            <span>Opacité des fenêtres</span>
-            <input type="range" id="set-winop" min="30" max="100" step="5" />
-            <span class="set-value" id="set-winop-v"></span>
-          </label>
-        </div>
-        <div class="set-group" id="set-wglist"></div>
-        <div class="set-row set-add">
-          <select id="set-wgadd"><option value="">Ajouter une app ouverte…</option></select>
-        </div>
-        <p class="set-help">Les fenêtres de ces apps deviennent transparentes et floutent ce qu'il y a derrière. 100 % = effet coupé.</p>
       </section>
 
       <section data-tab="winkey" hidden>
@@ -166,9 +149,6 @@ function fillSettings() {
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
   fillUpdate();
   fillRemap();
-  s$("#set-winop").value = config.window_opacity ?? 85;
-  s$("#set-winop-v").textContent = (config.window_opacity ?? 85) + " %";
-  fillWindowGlass();
   s$(".welcome").hidden = config.welcomed;
   $settings.classList.toggle("welcoming", !config.welcomed);
   s$(".set-done").textContent = config.welcomed ? "Terminé" : "C'est parti";
@@ -262,70 +242,6 @@ function showTab(tab) {
   s$(".set-body").scrollTop = 0;
 }
 for (const b of s$All(".set-nav button")) b.addEventListener("click", () => showTab(b.dataset.tab));
-
-// ---------- Fenêtres en verre ----------
-
-const KNOWN_GLASS = { "explorer.exe": "Explorateur de fichiers" };
-const exeName = (p) => (p || "").split(/[\\/]/).pop().toLowerCase();
-
-function glassAppName(exe) {
-  if (KNOWN_GLASS[exe]) return KNOWN_GLASS[exe];
-  const w = windows.find((w) => exeName(w.exe) === exe);
-  const n = w && names.get(norm(w.exe));
-  return n || exe.replace(/\.exe$/, "");
-}
-
-function fillWindowGlass() {
-  const list = config.window_glass || [];
-  const all = [...new Set([...Object.keys(KNOWN_GLASS), ...list])];
-  const $list = s$("#set-wglist");
-  $list.innerHTML = "";
-  for (const exe of all) {
-    const row = document.createElement("label");
-    row.className = "set-row toggle";
-    const name = document.createElement("span");
-    name.textContent = glassAppName(exe);
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = list.includes(exe);
-    box.addEventListener("change", () => {
-      const cur = new Set(config.window_glass || []);
-      box.checked ? cur.add(exe) : cur.delete(exe);
-      config.window_glass = [...cur];
-      saveSettings();
-    });
-    row.append(name, box);
-    $list.append(row);
-  }
-  // Apps ouvertes qu'on peut ajouter.
-  const $add = s$("#set-wgadd");
-  $add.length = 1;
-  const seen = new Set(all);
-  for (const w of windows) {
-    const exe = exeName(w.exe);
-    if (!exe || seen.has(exe) || exe === "applicationframehost.exe") continue;
-    seen.add(exe);
-    const o = document.createElement("option");
-    o.value = exe;
-    o.textContent = glassAppName(exe);
-    $add.append(o);
-  }
-  $add.parentElement.hidden = $add.length <= 1;
-}
-
-s$("#set-wgadd").addEventListener("change", (e) => {
-  const exe = e.target.value;
-  if (!exe) return;
-  config.window_glass = [...new Set([...(config.window_glass || []), exe])];
-  saveSettings();
-  fillWindowGlass();
-});
-
-s$("#set-winop").addEventListener("input", (e) => {
-  config.window_opacity = Number(e.target.value);
-  s$("#set-winop-v").textContent = config.window_opacity + " %";
-  saveSettings();
-});
 
 s$(".set-done").addEventListener("click", closeSettings);
 s$(".set-quit").addEventListener("click", () => invoke("quit"));
