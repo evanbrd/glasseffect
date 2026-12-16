@@ -303,6 +303,7 @@ $panel.addEventListener("drop", (e) => {
 // ---------- Effet loupe ----------
 
 let magX = 0; // position de la souris pendant l'effet loupe
+let magItem = null; // icône grossie
 
 function magnify(clientX) {
   magX = clientX;
@@ -319,20 +320,26 @@ function magnify(clientX) {
   const leftWidth = $left.offsetWidth + GAP;
   const baseWidth = x - GAP + PAD * 2 + trayWidth + leftWidth;
   const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD + leftWidth);
-  const range = s * 1.6; // resserré : la loupe (et la bulle) touche surtout l'icône survolée
+  // Seule l'icône sous la souris grossit ; les voisines gardent leur taille.
   const max = config.magnification;
+  let hit = null;
   children.forEach((c, i) => {
     if (c.classList.contains("separator")) return;
-    const d = Math.abs(rel - centers[i]) / range;
-    const k = d < 1 ? (Math.cos(d * Math.PI) + 1) / 2 : 0;
-    const size = s * (1 + (max - 1) * k);
-    c.style.width = c.style.height = size + "px";
+    if (Math.abs(rel - centers[i]) <= (s + GAP) / 2) hit = c;
   });
-  reportLayout();
+  if (hit === magItem) return;
+  magItem = hit;
+  $panel.classList.add("settle");
+  for (const c of children) {
+    if (c.classList.contains("separator")) continue;
+    c.style.width = c.style.height = c === hit ? s * max + "px" : "";
+  }
+  followLayout(220);
 }
 
 function unmagnify() {
   hovering = false;
+  magItem = null;
   $panel.classList.add("settle");
   for (const c of $items.querySelectorAll(".item")) c.style.width = c.style.height = "";
   // Le panneau rétrécit en douceur : le verre le suit pendant l'animation.
