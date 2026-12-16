@@ -47,11 +47,10 @@ unsafe extern "system" fn on_event(
     if event == EVENT_SYSTEM_FOREGROUND {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        // Le menu Démarrer s'est ouvert juste après un appui sur Windows qu'on
-        // avait gardé (par ex. deux appuis rapides) : on le referme aussitôt.
-        if super::hotkey::take_recent_win_peek() && is_start_menu(pid) {
-            super::hotkey::take_recent_win();
-            super::hotkey::dismiss_start();
+        // Le menu Démarrer ne doit jamais rester ouvert quand la touche Windows
+        // ouvre notre menu : on le referme aussitôt.
+        if is_start_menu(pid) {
+            super::hotkey::start_menu_appeared();
             return;
         }
         if pid != std::process::id() {

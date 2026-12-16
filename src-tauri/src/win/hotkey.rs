@@ -31,25 +31,45 @@ static HOOK_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32:
 /// Moment (GetTickCount64) du dernier appui sur Windows qu'on a gardé pour nous.
 static LAST_WIN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 const WM_SCREENSHOT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
+const WM_REHOOK: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 4;
+/// Fil du crochet clavier.
+static KBD_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn post_hook(msg: u32) {
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW(
+            KBD_THREAD.load(Ordering::Relaxed),
+            msg,
+            WPARAM(0),
+            LPARAM(0),
+        );
+    }
+}
+
+/// Marque nos propres frappes simulées, pour les reconnaître dans le crochet.
+/// Les frappes simulées par d'autres logiciels sont traitées comme de vraies frappes
+/// (sinon un autre programme qui rejoue la touche Windows ouvrait le menu Démarrer).
+const OUR_INPUT: usize = 0x4745_4646; // « GEFF »
 
 fn now_ms() -> u64 {
     unsafe { windows::Win32::System::SystemInformation::GetTickCount64() }
 }
 
-/// Vrai si on vient de garder un appui sur Windows : si le menu Démarrer
-/// s'ouvre quand même juste après, c'est qu'il nous a échappé.
-pub fn take_recent_win() -> bool {
-    let last = LAST_WIN.load(Ordering::Relaxed);
-    if last != 0 && now_ms().saturating_sub(last) < 1500 {
-        LAST_WIN.store(0, Ordering::Relaxed);
-        return true;
+/// Le menu Démarrer (ou la recherche) vient de passer devant alors que la touche
+/// Windows doit ouvrir notre menu : on le referme aussitôt. Si notre crochet n'a
+/// pas vu l'appui (il arrive que Windows le saute), on ouvre/ferme notre menu à sa place.
+pub fn start_menu_appeared() {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
     }
-    false
-}
-
-pub fn take_recent_win_peek() -> bool {
     let last = LAST_WIN.load(Ordering::Relaxed);
-    last != 0 && now_ms().saturating_sub(last) < 1500
+    let seen = last != 0 && now_ms().saturating_sub(last) < 250;
+    dismiss_start();
+    if !seen {
+        post(WM_WIN_ALONE, WPARAM(0), LPARAM(0));
+    }
+    // Remet notre crochet en tête de la chaîne, au cas où il aurait sauté.
+    post_hook(WM_REHOOK);
 }
 
 /// Ferme le menu Démarrer (ou la recherche) avec Échap.
@@ -86,6 +106,7 @@ fn key_input(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
                 wVk: VIRTUAL_KEY(vk),
                 wScan: scan,
                 dwFlags: flags,
+                dwExtraInfo: OUR_INPUT,
                 ..Default::default()
             },
         },
@@ -126,7 +147,7 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
     }
     if code >= 0 && ENABLED.load(Ordering::Relaxed) {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0;
+        let injected = kb.flags.0 & LLKHF_INJECTED.0 != 0 && kb.dwExtraInfo == OUR_INPUT;
         let is_win = kb.vkCode == VK_LWIN.0 as u32 || kb.vkCode == VK_RWIN.0 as u32;
         let msg = wparam.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
@@ -226,9 +247,28 @@ pub fn install(
             GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL,
         };
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-        let _hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        use windows::Win32::UI::WindowsAndMessaging::{SetTimer, UnhookWindowsHookEx, WM_TIMER};
+        KBD_THREAD.store(
+            windows::Win32::System::Threading::GetCurrentThreadId(),
+            Ordering::Relaxed,
+        );
+        let mut current = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).ok();
+        // Toutes les 5 s, on réinstalle le crochet : il repasse en tête (avant ceux
+        // d'autres logiciels) et revient si Windows l'avait retiré sans prévenir.
+        let _ = SetTimer(None, 0, 5000, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.hwnd.is_invalid() && (msg.message == WM_TIMER || msg.message == WM_REHOOK) {
+                // Pas pendant un appui sur Windows, pour ne pas perdre son relâchement.
+                if !WIN_DOWN.load(Ordering::Relaxed) {
+                    if let Ok(new) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
+                        if let Some(old) = current.replace(new) {
+                            let _ = UnhookWindowsHookEx(old);
+                        }
+                    }
+                }
+                continue;
+            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
