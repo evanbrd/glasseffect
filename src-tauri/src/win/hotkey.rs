@@ -237,28 +237,15 @@ pub fn start_menu_appeared(before: &str) {
     }
     let last = LAST_WIN.load(Ordering::Relaxed);
     write_log(&format!(
-        "MENU DEMARRER apparu (dernier appui vu il y a {} ms, crochet remis en tete il y a {} ms) -> referme\n    avant lui : {before}\n    dernieres touches vues : [{}]",
+        "MENU DEMARRER apparu (dernier appui vu il y a {} ms, crochet remis en tete il y a {} ms) (on le laisse)\n    avant lui : {before}\n    dernieres touches vues : [{}]",
         now_ms().saturating_sub(last),
         now_ms().saturating_sub(LAST_REHOOK.load(Ordering::Relaxed)),
         recent_keys()
     ));
-    // On le referme seulement : ouvrir/fermer notre menu ici créait des allers-retours.
-    dismiss_start();
-    // Remet notre crochet en tête de la chaîne, au cas où il aurait sauté.
+    // On ne le referme plus avec Échap : le journal montre que ça le faisait revenir en boucle.
     post_hook(WM_REHOOK);
 }
 
-/// Ferme le menu Démarrer (ou la recherche) avec Échap.
-pub fn dismiss_start() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VK_ESCAPE};
-    let inputs = [
-        key_input(VK_ESCAPE.0, 0, KEYBD_EVENT_FLAGS(0)),
-        key_input(VK_ESCAPE.0, 0, KEYEVENTF_KEYUP),
-    ];
-    unsafe {
-        SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
-    }
-}
 static WIN_VK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 const WM_WIN_ALONE: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
 const WM_REPLAY_COMBO: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
