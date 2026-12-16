@@ -319,7 +319,7 @@ function magnify(clientX) {
   const leftWidth = $left.offsetWidth + GAP;
   const baseWidth = x - GAP + PAD * 2 + trayWidth + leftWidth;
   const rel = clientX - (window.innerWidth / 2 - baseWidth / 2 + PAD + leftWidth);
-  const range = s * 2.6;
+  const range = s * 1.6; // resserré : la loupe (et la bulle) touche surtout l'icône survolée
   const max = config.magnification;
   children.forEach((c, i) => {
     if (c.classList.contains("separator")) return;
@@ -513,7 +513,7 @@ function dockShape() {
     const need = pr.bottom - r.top + PAD;
     if (need <= rest + 0.5) continue;
     const size = r.width;
-    const Rr = size * 0.32 + PAD; // coin de l'icône + marge
+    const Rr = size * 0.42 + PAD; // haut bien arrondi, comme une bulle
     const l = r.left - pr.left - PAD;
     const rr = r.right - pr.left + PAD;
     const a = Math.max(0, Math.floor(l));
@@ -524,26 +524,21 @@ function dockShape() {
       if (step[x] < v) step[x] = v;
     }
   }
-  // Forme de bulle : une cloche douce centrée sur la souris, qui monte progressivement
-  // depuis le dock jusqu'au-dessus de l'icône la plus grosse.
-  let peak = rest;
-  for (let x = 0; x < n; x++) if (step[x] > peak) peak = step[x];
-  const m = magX - pr.left;
+  // Bulle serrée : le verre épouse l'icône survolée puis redescend en pente douce
+  // (jupe en cosinus) sur une courte distance, sans toucher les autres icônes.
+  const w = Math.max(8, Math.round(iconSize() * 0.55));
+  const skirt = Array.from({ length: 2 * w + 1 }, (_, i) => (Math.cos(((i - w) / w) * Math.PI) + 1) / 2);
   const h = new Float32Array(n);
-  const bell = (half) => {
-    let ok = true;
-    for (let x = 0; x < n; x++) {
-      const d = Math.abs(x - m) / half;
-      const k = d < 1 ? (Math.cos(d * Math.PI) + 1) / 2 : 0;
-      h[x] = rest + (peak - rest) * k;
-      if (h[x] < step[x] - 0.5) ok = false;
+  for (let x = 0; x < n; x++) {
+    let v = step[x];
+    for (let d = -w; d <= w; d++) {
+      const y = x + d;
+      if (y < 0 || y >= n) continue;
+      const t = rest + (step[y] - rest) * skirt[d + w];
+      if (t > v) v = t;
     }
-    return ok;
-  };
-  // La cloche s'élargit juste assez pour que toutes les icônes grossies restent dedans.
-  for (let f = 1; f <= 4 && !bell(iconSize() * 2.6 * f); f += 0.1);
-  // Une icône ne dépasse jamais : si elle touche le bord, la cloche s'élargit autour d'elle.
-  for (let x = 0; x < n; x++) h[x] = Math.min(H, Math.max(h[x], step[x]));
+    h[x] = Math.min(H, v);
+  }
 
   // Contour : haut (avec les coins arrondis du dock), puis le bas arrondi.
   const R = RADIUS;
