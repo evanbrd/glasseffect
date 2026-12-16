@@ -118,6 +118,7 @@ async function openControl() {
   if (menuOpen) closeMenu();
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
+  if (typeof closeBgApps === "function") closeBgApps();
   if (typeof closeSettings === "function") closeSettings();
   if (typeof closePlayer === "function") closePlayer();
   unmagnify();

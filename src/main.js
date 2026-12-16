@@ -437,7 +437,8 @@ function anyPopupOpen() {
     (typeof launcherOpen !== "undefined" && launcherOpen) ||
     (typeof calendarOpen !== "undefined" && calendarOpen) ||
     (typeof settingsOpen !== "undefined" && settingsOpen) ||
-    (typeof playerOpen !== "undefined" && playerOpen)
+    (typeof playerOpen !== "undefined" && playerOpen) ||
+    (typeof bgOpen !== "undefined" && bgOpen)
   );
 }
 
@@ -484,6 +485,7 @@ listen("outside-click", () => {
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
   if (typeof closePlayer === "function") closePlayer();
+  if (typeof closeBgApps === "function") closeBgApps();
   if (typeof closeSettings === "function" && settingsCanAutoClose()) closeSettings();
 });
 
@@ -639,12 +641,14 @@ function reportLayout() {
       (typeof calendarRect === "function" && calendarRect()) ||
       (typeof settingsRect === "function" && settingsRect()) ||
       (typeof playerRect === "function" && playerRect()) ||
+      (typeof bgappsRect === "function" && bgappsRect()) ||
       closingPopupRect() ||
       null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {
       lastPopup = ck;
-      invoke("set_glass", { label: "glass-popup", rect: popup, radius: 20 }).catch(console.error);
+      const liquidPop = typeof lqActive !== "undefined" && lqActive;
+      invoke("set_glass", { label: "glass-popup", rect: liquidPop ? null : popup, radius: 20 }).catch(console.error);
     }
 
     const live = typeof liveRect === "function" ? liveRect() : null;

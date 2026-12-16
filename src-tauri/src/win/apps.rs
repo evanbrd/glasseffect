@@ -377,3 +377,114 @@ pub fn mouse_button_down() -> bool {
             || (GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16 & 0x8000) != 0
     }
 }
+
+// ---------- Apps en arrière-plan (comme la flèche des icônes cachées) ----------
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BackgroundApp {
+    pub name: String,
+    pub path: String,
+}
+
+/// Processus qui ne montrent aucune fenêtre mais en gardent une cachée :
+/// c'est le cas des apps réduites dans la zone de notification (Discord, Steam…).
+const BG_IGNORED: [&str; 14] = [
+    "glasseffect.exe",
+    "explorer.exe",
+    "msedgewebview2.exe",
+    "applicationframehost.exe",
+    "conhost.exe",
+    "crashpad_handler.exe",
+    "dllhost.exe",
+    "rundll32.exe",
+    "nvcontainer.exe",
+    "nvidia share.exe",
+    "steamwebhelper.exe",
+    "cefsharp.browsersubprocess.exe",
+    "update.exe",
+    "squirrel.exe",
+];
+
+pub fn background_apps() -> Vec<BackgroundApp> {
+    use std::collections::{HashMap, HashSet};
+    let mut list: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut _ as isize));
+    }
+    let own = std::process::id();
+    let mut visible: HashSet<u32> = HashSet::new();
+    let mut hidden: HashMap<u32, ()> = HashMap::new();
+    for h in list {
+        let pid = window_pid(h);
+        if pid == own || pid == 0 {
+            continue;
+        }
+        if is_app_window(h) {
+            visible.insert(pid);
+        } else {
+            hidden.insert(pid, ());
+        }
+    }
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    for pid in hidden.keys() {
+        if visible.contains(pid) {
+            continue;
+        }
+        let Some(path) = process_path(*pid) else { continue };
+        let low = path.to_lowercase();
+        let file = low.rsplit('\\').next().unwrap_or("").to_string();
+        if low.contains("\\windows\\")
+            || low.contains("\\windowsapps\\")
+            || low.contains("\\common files\\")
+            || BG_IGNORED.contains(&file.as_str())
+            || file.contains("helper")
+            || file.contains("crash")
+            || file.contains("updater")
+            || !seen.insert(low.clone())
+        {
+            continue;
+        }
+        // Une autre instance du même exe montre déjà une fenêtre (ex. sous-processus) : ignorée.
+        out.push(BackgroundApp { name: display_name(&path), path });
+    }
+    // Un exe dont une autre instance est visible n'est pas « en arrière-plan ».
+    let visible_paths: HashSet<String> = visible
+        .iter()
+        .filter_map(|p| process_path(*p).map(|s| s.to_lowercase()))
+        .collect();
+    out.retain(|a| !visible_paths.contains(&a.path.to_lowercase()));
+    out.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    out
+}
+
+/// Quitte une app en arrière-plan : on demande d'abord poliment (WM_CLOSE à ses
+/// fenêtres cachées), puis on termine le processus s'il est toujours là.
+pub fn quit_background(path: &str) {
+    use windows::Win32::System::Threading::{TerminateProcess, WaitForSingleObject, PROCESS_TERMINATE, PROCESS_SYNCHRONIZE};
+    let target = path.to_lowercase();
+    let mut list: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut list as *mut _ as isize));
+    }
+    let mut pids = std::collections::HashSet::new();
+    for h in list {
+        let pid = window_pid(h);
+        if process_path(pid).map(|p| p.to_lowercase() == target).unwrap_or(false) {
+            pids.insert(pid);
+            unsafe {
+                let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
+        }
+    }
+    for pid in pids {
+        unsafe {
+            if let Ok(h) = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, false, pid) {
+                if WaitForSingleObject(h, 1500).0 != 0 {
+                    let _ = TerminateProcess(h, 0);
+                }
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}

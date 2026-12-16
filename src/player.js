@@ -170,6 +170,7 @@ function openPlayer() {
   if (typeof closeControl === "function") closeControl();
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
+  if (typeof closeBgApps === "function") closeBgApps();
   if (typeof closeSettings === "function") closeSettings();
   unmagnify();
   playerOpen = true;

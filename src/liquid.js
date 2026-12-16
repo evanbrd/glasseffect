@@ -27,36 +27,56 @@ function ensureLiquidLayers(el) {
   return lq;
 }
 
+const LQ_POPUPS = ["cc", "launcher", "calendar", "settings", "player", "bgapps"].map((id) => document.getElementById(id));
+let lqPopupAt = 0;
+let lqPopupEl = null;
+
+// Capture ce qu'il y a derrière `targets` et le pose en fond flouté de chacun.
+async function liquidCapture(targets) {
+  const rects = targets.map((el) => el.getBoundingClientRect());
+  const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - LQ_PAD);
+  const top = Math.max(0, Math.min(...rects.map((r) => r.top)) - LQ_PAD);
+  const right = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + LQ_PAD);
+  const bottom = Math.min(window.innerHeight, Math.max(...rects.map((r) => r.bottom)) + LQ_PAD);
+  const rect = { x: left, y: top, width: right - left, height: bottom - top };
+  const url = await invoke("capture_behind", { rect });
+  if (!url || !liquidActive()) return false;
+  const img = `url("${url}")`;
+  const size = `${rect.width}px ${rect.height}px`;
+  targets.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    const lq = ensureLiquidLayers(el);
+    const base = lq.firstElementChild;
+    const rim = lq.querySelector(".lq-rim-img");
+    base.style.backgroundImage = img;
+    base.style.backgroundSize = size;
+    base.style.backgroundPosition = `${rect.x - r.left + LQ_BLUR_BLEED}px ${rect.y - r.top + LQ_BLUR_BLEED}px`;
+    rim.style.backgroundImage = img;
+    rim.style.backgroundSize = size;
+    rim.style.backgroundPosition = `${rect.x - r.left}px ${rect.y - r.top}px`;
+  });
+  return true;
+}
+
 async function liquidTick() {
   if (lqBusy || !liquidActive() || document.hidden) return;
   const targets = liquidTargets();
   if (!targets.length) return;
   lqBusy = true;
   try {
-    const rects = targets.map((el) => el.getBoundingClientRect());
-    const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - LQ_PAD);
-    const top = Math.max(0, Math.min(...rects.map((r) => r.top)) - LQ_PAD);
-    const right = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + LQ_PAD);
-    const bottom = Math.min(window.innerHeight, Math.max(...rects.map((r) => r.bottom)) + LQ_PAD);
-    const rect = { x: left, y: top, width: right - left, height: bottom - top };
-    const url = await invoke("capture_behind", { rect });
-    if (url && liquidActive()) {
-      const img = `url("${url}")`;
-      const size = `${rect.width}px ${rect.height}px`;
-      targets.forEach((el) => {
-        const r = el.getBoundingClientRect();
-        const lq = ensureLiquidLayers(el);
-        const base = lq.firstElementChild;
-        const rim = lq.querySelector(".lq-rim-img");
-        base.style.backgroundImage = img;
-        base.style.backgroundSize = size;
-        base.style.backgroundPosition = `${rect.x - r.left + LQ_BLUR_BLEED}px ${rect.y - r.top + LQ_BLUR_BLEED}px`;
-        rim.style.backgroundImage = img;
-        rim.style.backgroundSize = size;
-        rim.style.backgroundPosition = `${rect.x - r.left}px ${rect.y - r.top}px`;
-      });
-      setLiquidClass(true);
+    if (await liquidCapture(targets)) setLiquidClass(true);
+    // Le menu ouvert (lecteur, menu des apps…) : même verre, rafraîchi moins souvent.
+    const popup = LQ_POPUPS.find((el) => el && !el.hidden && !el.classList.contains("pop-out"));
+    if (popup && lqActive && (popup !== lqPopupEl || performance.now() - lqPopupAt > 500)) {
+      // Attendre la fin de l'animation d'ouverture pour caler l'image.
+      if (!popup.classList.contains("pop-in") || popup.getAnimations().every((a) => a.playState !== "running")) {
+        if (await liquidCapture([popup])) {
+          lqPopupEl = popup;
+          lqPopupAt = performance.now();
+        }
+      }
     }
+    if (!popup) lqPopupEl = null;
   } catch (e) {
     console.error(e);
   }
@@ -68,7 +88,7 @@ function setLiquidClass(on) {
   lqActive = on;
   document.body.classList.toggle("liquid", on);
   // Le verre de Windows n'est plus utile sous le dock : le verre liquide le remplace.
-  lastPanel = lastLive = "";
+  lastPanel = lastLive = lastPopup = "";
   reportLayout();
 }
 

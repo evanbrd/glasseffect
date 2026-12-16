@@ -801,7 +801,7 @@ body.tucked #dock, body.tucked #live {
    un liseré lumineux qui accroche la lumière en haut à gauche et en bas à droite,
    et une ombre douce pour détacher le verre du fond. */
 
-#panel, #live, #cc, #launcher, #calendar, #settings, #player {
+#panel, #live, #cc, #launcher, #calendar, #settings, #player, #bgapps {
   background:
     radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 60%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.03) 70%, rgba(255, 255, 255, 0.1) 100%);
@@ -812,7 +812,7 @@ body.tucked #dock, body.tucked #live {
     0 12px 32px rgba(0, 0, 0, 0.22);
 }
 
-#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before {
+#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before, #bgapps::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -833,7 +833,7 @@ body.tucked #dock, body.tucked #live {
 }
 
 body.light #panel, body.light #live, body.light #cc, body.light #launcher,
-body.light #calendar, body.light #settings, body.light #player {
+body.light #calendar, body.light #settings, body.light #player, body.light #bgapps {
   background:
     radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.28) 100%);
@@ -843,7 +843,7 @@ body.light #calendar, body.light #settings, body.light #player {
    Fond sombre et flouté, liseré clair et net tout autour, plus lumineux
    en haut et en bas comme un bord de verre biseauté. */
 
-#panel, #live, #cc, #launcher, #calendar, #settings, #player {
+#panel, #live, #cc, #launcher, #calendar, #settings, #player, #bgapps {
   /* --bg-a : réglage « Opacité du fond » (1 = d'origine, 0 = verre clair, 2 = presque plein). */
   background: linear-gradient(180deg, rgba(40, 40, 48, min(0.95, calc(0.42 * var(--bg-a, 1)))), rgba(14, 14, 18, min(0.97, calc(0.5 * var(--bg-a, 1)))));
   box-shadow:
@@ -854,7 +854,7 @@ body.light #calendar, body.light #settings, body.light #player {
     0 10px 28px rgba(0, 0, 0, 0.38);
 }
 
-#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before {
+#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before, #bgapps::before {
   padding: 1.3px;
   background: linear-gradient(
     180deg,
@@ -874,13 +874,13 @@ body.light #calendar, body.light #settings, body.light #player {
 .tray-btn:hover, .tray-btn.active { background: rgba(255, 255, 255, 0.12); }
 
 body.light #panel, body.light #live, body.light #cc, body.light #launcher,
-body.light #calendar, body.light #settings, body.light #player {
+body.light #calendar, body.light #settings, body.light #player, body.light #bgapps {
   background: linear-gradient(180deg, rgba(255, 255, 255, min(0.95, calc(0.5 * var(--bg-a, 1)))), rgba(240, 240, 245, min(0.95, calc(0.38 * var(--bg-a, 1)))));
 }
 
 /* ---------- Verre liquide ---------- */
 
-#panel, #live { isolation: isolate; }
+#panel, #live, .popup { isolation: isolate; }
 .lq { display: none; }
 body.liquid .lq {
   display: block;
@@ -922,10 +922,11 @@ body.liquid .lq {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(40, 40, 48, 0.3), rgba(14, 14, 18, 0.42));
+  background: linear-gradient(180deg, rgba(40, 40, 48, calc(0.6 * var(--bg-a, 0.5))), rgba(14, 14, 18, calc(0.84 * var(--bg-a, 0.5))));
 }
 body.liquid #panel, body.liquid #live { background: transparent; }
-body.liquid.light .lq::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(240, 240, 245, 0.3)); }
+body.liquid .popup:has(> .lq) { background: transparent !important; }
+body.liquid.light .lq::after { background: linear-gradient(180deg, rgba(255, 255, 255, calc(0.8 * var(--bg-a, 0.5))), rgba(240, 240, 245, calc(0.6 * var(--bg-a, 0.5)))); }
 
 .set-note { opacity: 0.55; font-size: 11px; }
 
@@ -994,3 +995,29 @@ body.light #panel.shaped .dock-bg {
   pointer-events: none;
 }
 .dock-outline path { fill: none; stroke: url(#dock-outline-g); stroke-width: 1.3; }
+
+/* Flèche des apps en arrière-plan */
+.bg-btn { padding: 0 8px; }
+#bgapps {
+  position: absolute;
+  display: grid;
+  grid-template-columns: repeat(4, 40px);
+  gap: 6px;
+  padding: 10px;
+  border-radius: 20px;
+}
+#bgapps[hidden] { display: none; }
+.bg-app {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: default;
+}
+.bg-app:hover { background: rgba(255, 255, 255, 0.14); }
+.bg-app img { width: 26px; height: 26px; pointer-events: none; }
+.bg-app.quitting { opacity: 0.35; }
+.bg-empty { grid-column: 1 / -1; width: 180px; padding: 6px 4px; font-size: 12px; opacity: 0.7; text-align: center; }

@@ -50,6 +50,9 @@ struct AppState {
     popup_open: AtomicBool,
     /// Dock caché (une app est en plein écran).
     hidden: AtomicBool,
+    /// Touche Windows pressée en plein écran : le dock reste affiché jusque-là
+    /// (et tant qu'un menu est ouvert).
+    shown_over_fullscreen_until: Mutex<Option<Instant>>,
     /// Capture d'écran de l'utilisateur en cours : le dock doit y apparaître.
     screenshot_until: Mutex<Option<Instant>>,
     icon_cache: Mutex<HashMap<String, String>>,
@@ -135,6 +138,18 @@ async fn app_name(path: String) -> String {
     tauri::async_runtime::spawn_blocking(move || apps::display_name(&path))
         .await
         .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn background_apps() -> Vec<apps::BackgroundApp> {
+    tauri::async_runtime::spawn_blocking(apps::background_apps)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn quit_background_app(path: String) {
+    let _ = tauri::async_runtime::spawn_blocking(move || apps::quit_background(&path)).await;
 }
 
 #[tauri::command]
@@ -592,7 +607,16 @@ fn spawn_watcher(app: AppHandle) {
             let fg_changed = win::events::take_foreground_changed();
             if fg_changed || last_fullscreen_check.elapsed() >= Duration::from_secs(1) {
                 last_fullscreen_check = Instant::now();
-                let fullscreen = win::is_fullscreen(win::events::foreground());
+                let mut fullscreen = win::is_fullscreen(win::events::foreground());
+                if fullscreen {
+                    // Menu ouvert par la touche Windows par-dessus un jeu ou une vidéo.
+                    let mut until = state.shown_over_fullscreen_until.lock().unwrap();
+                    if popup || until.map(|t| Instant::now() < t).unwrap_or(false) {
+                        fullscreen = false;
+                    } else {
+                        *until = None;
+                    }
+                }
                 if fullscreen != hidden {
                     set_dock_hidden(&app, fullscreen);
                 }
@@ -698,6 +722,7 @@ fn main() {
                 config: Mutex::new(config),
                 hit_rect: Mutex::new(None),
                 popup_open: AtomicBool::new(false),
+                shown_over_fullscreen_until: Mutex::new(None),
                 hidden: AtomicBool::new(false),
                 screenshot_until: Mutex::new(None),
                 icon_cache: Mutex::new(HashMap::new()),
@@ -735,6 +760,19 @@ fn main() {
             win::hotkey::set_enabled(config_win_key);
             win::hotkey::install(
                 move || {
+                    // En plein écran le dock est caché : on le remontre pour le menu.
+                    let state = handle.state::<AppState>();
+                    if state.hidden.load(Ordering::Relaxed) {
+                        *state.shown_over_fullscreen_until.lock().unwrap() =
+                            Some(Instant::now() + Duration::from_secs(3));
+                        set_dock_hidden(&handle, false);
+                        let h = handle.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_millis(120));
+                            let _ = h.emit_to("dock", "toggle-launcher", ());
+                        });
+                        return;
+                    }
                     let _ = handle.emit_to("dock", "toggle-launcher", ());
                 },
                 move || begin_user_screenshot(&handle2),
@@ -787,6 +825,8 @@ fn main() {
             get_autostart,
             set_autostart,
             set_hit_rect,
+            background_apps,
+            quit_background_app,
             quit,
         ])
         .build(tauri::generate_context!())

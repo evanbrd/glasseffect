@@ -96,6 +96,7 @@ function openCalendar() {
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeSettings === "function") closeSettings();
   if (typeof closePlayer === "function") closePlayer();
+  if (typeof closeBgApps === "function") closeBgApps();
   unmagnify();
   const now = new Date();
   shownMonth = new Date(now.getFullYear(), now.getMonth(), 1);

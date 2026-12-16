@@ -10,6 +10,7 @@ const ICONS = {
   speaker: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>'),
   speakerMute: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>'),
   headphones: svg('<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/>'),
+  chevronUp: svg('<path d="M6 15l6-6 6 6"/>'),
   chevron: svg('<path d="M9 6l6 6-6 6"/>'),
   chevronLeft: svg('<path d="M15 6l-6 6 6 6"/>'),
   chevronDown: svg('<path d="M6 9l6 6 6-6"/>'),

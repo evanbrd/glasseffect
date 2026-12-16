@@ -43,6 +43,7 @@ async function openLauncher(viaKey = false, addHint = false) {
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
   if (typeof closeCalendar === "function") closeCalendar();
+  if (typeof closeBgApps === "function") closeBgApps();
   if (typeof closeSettings === "function") closeSettings();
   if (typeof closePlayer === "function") closePlayer();
   unmagnify();
