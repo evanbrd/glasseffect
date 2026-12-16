@@ -2,7 +2,7 @@
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 
-const RADIUS = 22; // doit suivre --radius dans style.css
+const RADIUS = 24; // doit suivre --radius dans style.css
 const GAP = 8; // --gap
 const PAD = 9; // --pad
 const SEPARATOR_WIDTH = 5; // 1px + 2 × 2px de marge
@@ -296,7 +296,7 @@ function scheduleTuck() {
   if (!config || !config.auto_hide || tucked) return;
   tuckTimer = setTimeout(() => {
     if (config.auto_hide && !pointerInside && !anyPopupOpen() && !dragging) setTucked(true);
-  }, 700);
+  }, 200);
 }
 
 function setTucked(on) {
@@ -306,7 +306,7 @@ function setTucked(on) {
   if (on) unmagnify();
   document.body.classList.toggle("tucked", on);
   // Le verre réapparaît une fois le dock remonté.
-  setTimeout(reportLayout, on ? 0 : 230);
+  setTimeout(reportLayout, on ? 0 : 160);
 }
 
 listen("pointer-entered", () => {

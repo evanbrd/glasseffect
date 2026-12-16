@@ -218,7 +218,7 @@ fn set_glass(
 fn apply_theme(app: &AppHandle, theme: &str) {
     let dark = theme != "light";
     // Couleur ABGR : voile très léger pour que le verre reste bien transparent.
-    let clear_tint: u32 = if dark { 0x26_14_14_14 } else { 0x22_fa_fa_fa };
+    let clear_tint: u32 = if dark { 0x6e_1a_14_12 } else { 0x40_f6_f4_f2 };
     let tint = if dark { Some((24, 24, 28, 40)) } else { Some((235, 235, 240, 35)) };
     for label in GLASS_WINDOWS {
         if let Some(glass) = app.get_window(label) {

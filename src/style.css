@@ -2,7 +2,7 @@
   --icon: 48px;
   --pad: 9px;
   --gap: 8px;
-  --radius: 22px;
+  --radius: 24px;
   --bottom: 10px;
   --text: #f5f5f7;
   --menu-bg: rgba(32, 32, 36, 0.92);
@@ -741,7 +741,7 @@ body.light .pl-bar::before { background: rgba(0, 0, 0, 0.15); }
 
 /* ---------- Masquage automatique ---------- */
 
-#dock, #live { transition: transform 0.22s ease, opacity 0.22s ease; }
+#dock, #live { transition: transform 0.15s ease-in, opacity 0.15s ease-in; }
 body.tucked #dock, body.tucked #live {
   transform: translateY(calc(100% + var(--bottom) + 16px));
   opacity: 0;
@@ -788,4 +788,42 @@ body.light #calendar, body.light #settings, body.light #player {
   background:
     radial-gradient(120% 80% at 20% 0%, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0) 60%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.28) 100%);
+}
+
+/* ---------- Verre fumé à liseré (style demandé par Evan) ----------
+   Fond sombre et flouté, liseré clair et net tout autour, plus lumineux
+   en haut et en bas comme un bord de verre biseauté. */
+
+#panel, #live, #cc, #launcher, #calendar, #settings, #player {
+  background: linear-gradient(180deg, rgba(40, 40, 48, 0.42), rgba(14, 14, 18, 0.5));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1.5px 0.5px -0.5px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 0.5px -0.5px rgba(255, 255, 255, 0.32),
+    inset 0 10px 18px -12px rgba(255, 255, 255, 0.18),
+    0 10px 28px rgba(0, 0, 0, 0.38);
+}
+
+#panel::before, #live::before, #cc::before, #launcher::before, #calendar::before, #settings::before, #player::before {
+  padding: 1.3px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 255, 255, 0.22) 22%,
+    rgba(255, 255, 255, 0.14) 50%,
+    rgba(255, 255, 255, 0.22) 78%,
+    rgba(255, 255, 255, 0.5) 100%
+  );
+}
+
+.launcher-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.tray-btn { background: transparent; }
+.tray-btn:hover, .tray-btn.active { background: rgba(255, 255, 255, 0.12); }
+
+body.light #panel, body.light #live, body.light #cc, body.light #launcher,
+body.light #calendar, body.light #settings, body.light #player {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(240, 240, 245, 0.38));
 }
