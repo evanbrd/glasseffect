@@ -14,6 +14,90 @@ let openedAt = 0;
 let allApps = [];
 let shown = [];
 let selected = 0;
+let category = "all";
+
+// ---------- Favoris et catégories ----------
+
+const CATEGORIES = [
+  ["all", "Toutes"],
+  ["fav", "★ Favoris"],
+  ["games", "Jeux"],
+  ["web", "Internet"],
+  ["chat", "Communication"],
+  ["media", "Musique et vidéo"],
+  ["create", "Création"],
+  ["office", "Bureautique"],
+  ["dev", "Développement"],
+  ["other", "Autres"],
+];
+// Mots-clés cherchés dans le nom et le chemin de l'app (dans cet ordre).
+const CATEGORY_WORDS = {
+  games: ["steam", "epic games", "riot", "valorant", "league of legends", "minecraft", "roblox", "battle.net",
+    "ubisoft", "ea app", "origin", "gog", "xbox", "fortnite", "rockstar", "overwatch", "rocket league",
+    "playnite", "steamapps", "jeu", "jeux", "game", "games", "launcher", "curseforge", "lunar client", "faceit"],
+  web: ["chrome", "edge", "firefox", "opera", "brave", "vivaldi", "tor browser", "navigateur", "internet"],
+  chat: ["discord", "teams", "zoom", "whatsapp", "telegram", "skype", "signal", "slack", "outlook", "mail",
+    "courrier", "thunderbird", "messenger", "teamspeak"],
+  create: ["photoshop", "illustrator", "premiere", "after effects", "lightroom", "blender", "gimp", "krita",
+    "paint", "figma", "canva", "davinci", "capcut", "clipchamp", "adobe", "inkscape", "affinity", "photos",
+    "fl studio", "ableton", "audacity", "obs"],
+  media: ["spotify", "vlc", "musique", "music", "deezer", "itunes", "lecteur multimédia", "media player",
+    "netflix", "prime video", "disney", "plex", "foobar", "films", "video", "vidéo", "twitch", "youtube"],
+  office: ["word", "excel", "powerpoint", "onenote", "access", "publisher", "libreoffice", "bloc-notes",
+    "notepad", "wordpad", "acrobat", "pdf", "office", "calendrier", "calendar", "notion", "obsidian",
+    "calculatrice", "onedrive", "dropbox", "google drive"],
+  dev: ["visual studio", "code", "intellij", "pycharm", "android studio", "git", "docker", "terminal",
+    "powershell", "invite de commandes", "node", "python", "postman", "wsl", "unity", "unreal", "cursor",
+    "claude", "github"],
+};
+const catCache = new Map();
+
+function categoryOf(app) {
+  if (catCache.has(app.id)) return catCache.get(app.id);
+  const n = fold(app.name + " " + (app.exe || ""));
+  const words = n.split(/[^a-z0-9.+]+/).filter(Boolean);
+  let cat = "other";
+  for (const [c, keys] of Object.entries(CATEGORY_WORDS)) {
+    const hit = keys.some((k) => {
+      const f = fold(k);
+      return f.includes(" ") || f.includes("-") || f.includes("\\") ? n.includes(f) : words.some((w) => w === f || w.startsWith(f));
+    });
+    if (hit) {
+      cat = c;
+      break;
+    }
+  }
+  catCache.set(app.id, cat);
+  return cat;
+}
+
+const isFavorite = (app) => (config.favorites || []).includes(app.id);
+
+function toggleFavorite(app) {
+  const favs = new Set(config.favorites || []);
+  favs.has(app.id) ? favs.delete(app.id) : favs.add(app.id);
+  config.favorites = [...favs];
+  invoke("save_config", { config }).catch(console.error);
+  filter(false);
+}
+
+const $cats = document.getElementById("cats");
+function renderCats() {
+  $cats.replaceChildren();
+  for (const [id, label] of CATEGORIES) {
+    if (id === "fav" && !(config.favorites || []).length) continue;
+    if (id !== "all" && id !== "fav" && !allApps.some((a) => categoryOf(a) === id)) continue;
+    const b = document.createElement("button");
+    b.className = "cat" + (category === id ? " on" : "");
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      category = id;
+      renderCats();
+      filter();
+    });
+    $cats.append(b);
+  }
+}
 
 const fold = (s) =>
   s
@@ -52,6 +136,7 @@ async function openLauncher(viaKey = false, addHint = false) {
   $launcher.hidden = false;
   $launcherBtn.classList.add("active");
   $search.value = "";
+  category = "all";
   placeLauncher();
   popIn($launcher, $launcherBtn);
   $launcher.classList.toggle("add-hint", addHint === true);
@@ -63,6 +148,7 @@ async function openLauncher(viaKey = false, addHint = false) {
   } catch (e) {
     console.error(e);
   }
+  renderCats();
   filter();
 }
 
@@ -116,12 +202,16 @@ window.addEventListener("blur", () => {
 
 // ---------- Recherche ----------
 
-function filter() {
+function filter(resetScroll = true) {
   const q = fold($search.value.trim());
+  let base = allApps;
+  if (category === "fav") base = allApps.filter(isFavorite);
+  else if (category !== "all") base = allApps.filter((a) => categoryOf(a) === category);
   if (!q) {
-    shown = allApps;
+    // Les favoris d'abord.
+    shown = [...base.filter(isFavorite), ...base.filter((a) => !isFavorite(a))];
   } else {
-    shown = allApps
+    shown = base
       .map((a) => {
         const n = fold(a.name);
         let score = -1;
@@ -131,11 +221,11 @@ function filter() {
         return { a, score };
       })
       .filter((x) => x.score >= 0)
-      .sort((x, y) => x.score - y.score || x.a.name.localeCompare(y.a.name, "fr"))
+      .sort((x, y) => x.score - y.score || isFavorite(y.a) - isFavorite(x.a) || x.a.name.localeCompare(y.a.name, "fr"))
       .map((x) => x.a);
   }
   selected = 0;
-  renderGrid();
+  renderGrid(resetScroll);
 }
 
 $search.addEventListener("input", filter);
@@ -152,20 +242,29 @@ const iconObserver = new IntersectionObserver(
   { root: $grid, rootMargin: "120px" }
 );
 
-function renderGrid() {
+function renderGrid(resetScroll = true) {
+  const keep = $grid.scrollTop;
   iconObserver.disconnect();
   $grid.replaceChildren();
   $empty.hidden = shown.length > 0 || allApps.length === 0;
   shown.forEach((app, i) => {
     const b = document.createElement("button");
-    b.className = "app" + (i === selected ? " selected" : "");
+    b.className = "app" + (i === selected ? " selected" : "") + (isFavorite(app) ? " fav" : "");
     const img = document.createElement("img");
     img.alt = "";
     img.draggable = false;
     img.dataset.path = app.id;
     const name = document.createElement("span");
     name.textContent = app.name;
-    b.append(img, name);
+    const star = document.createElement("i");
+    star.className = "fav-star";
+    star.textContent = "★";
+    star.title = isFavorite(app) ? "Retirer des favoris" : "Ajouter aux favoris";
+    star.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleFavorite(app);
+    });
+    b.append(img, name, star);
     b.title = app.name;
     b.addEventListener("click", () => launchApp(app));
     // Glisser une app sur le dock pour l'y garder.
@@ -183,7 +282,7 @@ function renderGrid() {
     $grid.append(b);
     iconObserver.observe(img);
   });
-  $grid.scrollTop = 0;
+  $grid.scrollTop = resetScroll ? 0 : keep;
 }
 
 function select(i, scroll = true) {
@@ -234,6 +333,7 @@ function appMenu(app, x, y) {
       { label: "Ouvrir", action: () => launchApp(app) },
       { label: "Exécuter en tant qu'administrateur", action: () => launchApp(app, true) },
       "-",
+      { label: isFavorite(app) ? "Retirer des favoris" : "Ajouter aux favoris", action: () => toggleFavorite(app) },
       pinned
         ? {
             label: "Retirer du dock",
@@ -254,3 +354,11 @@ function appMenu(app, x, y) {
     y
   );
 }
+
+// Molette sur les catégories : défilement horizontal.
+$cats.addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault();
+    $cats.scrollLeft += e.deltaY;
+  }
+}, { passive: false });

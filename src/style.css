@@ -1021,3 +1021,38 @@ body.light #panel.shaped .dock-bg {
 .bg-app img { width: 26px; height: 26px; pointer-events: none; }
 .bg-app.quitting { opacity: 0.35; }
 .bg-empty { grid-column: 1 / -1; width: 180px; padding: 6px 4px; font-size: 12px; opacity: 0.7; text-align: center; }
+
+/* Menu des apps : catégories et favoris */
+#cats { display: flex; gap: 6px; overflow-x: auto; flex: none; padding-bottom: 2px; scrollbar-width: none; }
+#cats::-webkit-scrollbar { display: none; }
+.cat {
+  flex: none;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: default;
+  white-space: nowrap;
+}
+.cat:hover { background: rgba(255, 255, 255, 0.16); }
+.cat.on { background: rgba(255, 255, 255, 0.92); color: #111; font-weight: 600; }
+body.light .cat { background: rgba(0, 0, 0, 0.06); }
+body.light .cat.on { background: #1d1d1f; color: #fff; }
+.app { position: relative; }
+.fav-star {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.55);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.app:hover .fav-star { opacity: 1; }
+.app.fav .fav-star { opacity: 1; color: #fbbf24; }
+.fav-star:hover { color: #fbbf24; }

@@ -47,6 +47,8 @@ pub struct Config {
     /// (Absent d'une ancienne config = faux, pour que le retrait se fasse.)
     #[serde(default)]
     pub spotify_glass_fixed: bool,
+    /// Apps favorites du menu des apps (identifiants de lancement).
+    pub favorites: Vec<String>,
     /// Le premier lancement (accueil) est passé.
     pub welcomed: bool,
 }
@@ -68,6 +70,7 @@ impl Default for Config {
             window_glass: vec!["explorer.exe".into()],
             window_opacity: 85,
             spotify_glass_fixed: true,
+            favorites: Vec::new(),
             welcomed: false,
         }
     }
