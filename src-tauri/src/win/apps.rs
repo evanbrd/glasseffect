@@ -72,13 +72,13 @@ const IGNORED_CLASSES: [&str; 6] = [
     "XamlExplorerHostIslandWindow",
 ];
 
-fn class_name(hwnd: HWND) -> String {
+pub fn class_name(hwnd: HWND) -> String {
     let mut buf = [0u16; 256];
     let n = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
     String::from_utf16_lossy(&buf[..n])
 }
 
-fn window_title(hwnd: HWND) -> String {
+pub fn window_title(hwnd: HWND) -> String {
     unsafe {
         let len = GetWindowTextLengthW(hwnd);
         if len <= 0 {

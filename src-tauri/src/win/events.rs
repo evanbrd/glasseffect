@@ -47,6 +47,15 @@ unsafe extern "system" fn on_event(
     if event == EVENT_SYSTEM_FOREGROUND {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if super::hotkey::win_recent() || is_start_menu(pid) {
+            let exe = super::apps::process_path(pid).unwrap_or_else(|| "?(acces refuse)".into());
+            let exe = exe.rsplit('\\').next().unwrap_or("").to_string();
+            super::hotkey::write_log(&format!(
+                "premier plan -> {exe} [{}] \"{}\"",
+                super::apps::class_name(hwnd),
+                super::apps::window_title(hwnd)
+            ));
+        }
         // Le menu Démarrer ne doit jamais rester ouvert quand la touche Windows
         // ouvre notre menu : on le referme aussitôt.
         if is_start_menu(pid) {

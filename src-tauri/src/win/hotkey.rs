@@ -50,7 +50,13 @@ fn send_mask() {
 
 /// Journal de la touche Windows (pour comprendre un menu Démarrer qui s'ouvre
 /// quand même) : %LOCALAPPDATA%\GlassEffect\touche-windows.log, 64 Ko au plus.
-fn write_log(line: &str) {
+/// Vrai pendant 3 s après un appui sur Windows (pour noter ce qui se passe ensuite).
+pub fn win_recent() -> bool {
+    let last = LAST_WIN.load(Ordering::Relaxed);
+    last != 0 && now_ms().saturating_sub(last) < 3000
+}
+
+pub fn write_log(line: &str) {
     use std::io::Write;
     let Ok(base) = std::env::var("LOCALAPPDATA") else { return };
     let dir = std::path::Path::new(&base).join("GlassEffect");
@@ -85,7 +91,12 @@ fn describe_log(w: WPARAM, l: LPARAM) -> String {
     let flags = (w.0 >> 16) & 0xff;
     let msg = l.0 & 0xffff;
     let extra = (l.0 >> 16) & 0xffff;
-    format!("touche vk={vk:#x} msg={msg:#x} flags={flags:#x} extra={extra:#x} : {what}")
+    let fg = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    let mut pid = 0u32;
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(fg, Some(&mut pid)) };
+    let exe = super::apps::process_path(pid).unwrap_or_else(|| "?".into());
+    let exe = exe.rsplit('\\').next().unwrap_or("").to_string();
+    format!("touche vk={vk:#x} msg={msg:#x} flags={flags:#x} extra={extra:#x} : {what} (devant : {exe} [{}])", super::apps::class_name(fg))
 }
 /// Dernière réinstallation du crochet (pour le journal).
 static LAST_REHOOK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
