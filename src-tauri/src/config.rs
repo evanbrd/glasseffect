@@ -47,6 +47,8 @@ pub struct Config {
     /// (Absent d'une ancienne config = faux, pour que le retrait se fasse.)
     #[serde(default)]
     pub spotify_glass_fixed: bool,
+    /// Écran du dock (nom Windows de l'écran) ; vide = écran principal.
+    pub monitor: String,
     /// Apps favorites du menu des apps (identifiants de lancement).
     pub favorites: Vec<String>,
     /// Le premier lancement (accueil) est passé.
@@ -71,6 +73,7 @@ impl Default for Config {
             window_opacity: 85,
             spotify_glass_fixed: true,
             favorites: Vec::new(),
+            monitor: String::new(),
             welcomed: false,
         }
     }

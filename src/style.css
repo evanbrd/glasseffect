@@ -1056,3 +1056,15 @@ body.light .cat.on { background: #1d1d1f; color: #fff; }
 .app:hover .fav-star { opacity: 1; }
 .app.fav .fav-star { opacity: 1; color: #fbbf24; }
 .fav-star:hover { color: #fbbf24; }
+
+.set-select {
+  font: inherit;
+  color: inherit;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.12);
+  max-width: 230px;
+}
+.set-select option { color: #111; }
+body.light .set-select { background: rgba(0, 0, 0, 0.06); }

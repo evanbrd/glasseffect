@@ -57,6 +57,12 @@ $settings.innerHTML = `
           </label>
         </div>
         <div class="set-group">
+          <div class="set-row">
+            <span>Écran du dock</span>
+            <select id="set-monitor" class="set-select"></select>
+          </div>
+        </div>
+        <div class="set-group">
           <label class="set-row toggle"><span>Masquer le dock automatiquement</span><input type="checkbox" id="set-autohide" /></label>
           <label class="set-row toggle"><span>Afficher la musique à côté du dock</span><input type="checkbox" id="set-live" /></label>
           <label class="set-row toggle"><span>Cacher la barre des tâches Windows</span><input type="checkbox" id="set-taskbar" /></label>
@@ -149,6 +155,7 @@ function fillSettings() {
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
   fillUpdate();
   fillRemap();
+  fillMonitors();
   s$(".welcome").hidden = config.welcomed;
   $settings.classList.toggle("welcoming", !config.welcomed);
   s$(".set-done").textContent = config.welcomed ? "Terminé" : "C'est parti";
@@ -243,6 +250,31 @@ function showTab(tab) {
   s$(".set-body").scrollTop = 0;
 }
 for (const b of s$All(".set-nav button")) b.addEventListener("click", () => showTab(b.dataset.tab));
+
+// ---------- Écran du dock ----------
+
+async function fillMonitors() {
+  const list = await invoke("list_monitors").catch(() => []);
+  const sel = s$("#set-monitor");
+  sel.replaceChildren();
+  const def = document.createElement("option");
+  def.value = "";
+  def.textContent = "Écran principal";
+  sel.append(def);
+  for (const m of list) {
+    const o = document.createElement("option");
+    o.value = m.name;
+    o.textContent = m.label;
+    sel.append(o);
+  }
+  sel.value = list.some((m) => m.name === config.monitor) ? config.monitor : "";
+  s$("#set-monitor").closest(".set-group").hidden = list.length < 2;
+}
+
+s$("#set-monitor").addEventListener("change", (e) => {
+  config.monitor = e.target.value;
+  invoke("save_config", { config }).catch(console.error);
+});
 
 s$(".set-done").addEventListener("click", closeSettings);
 s$(".set-quit").addEventListener("click", () => invoke("quit"));

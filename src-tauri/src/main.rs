@@ -85,6 +85,9 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
         win::taskbar::set_glass(config.taskbar_glass, config.theme != "light");
     }
     win::hotkey::set_enabled(config.win_key_launcher);
+    if let Some(dock) = app.get_webview_window("dock") {
+        let _ = place_dock(&dock, &config.monitor);
+    }
     apply_theme(&app, &config.theme, config.bg_opacity);
     set_capture_exclusion(&app, config.liquid_glass);
     config::save(&app, &config)?;
@@ -562,22 +565,74 @@ fn quit(app: AppHandle) {
 
 // ---------- Démarrage ----------
 
-/// Colle la bande du dock en bas de l'écran principal, sur toute sa largeur.
-fn place_dock(dock: &WebviewWindow) -> tauri::Result<()> {
-    let monitor = dock
-        .primary_monitor()?
-        .or(dock.current_monitor()?)
-        .ok_or(tauri::Error::WindowNotFound)?;
+/// L'écran choisi dans les réglages, sinon l'écran principal.
+fn dock_monitor(dock: &WebviewWindow, wanted: &str) -> Option<tauri::Monitor> {
+    if !wanted.is_empty() {
+        if let Ok(list) = dock.available_monitors() {
+            if let Some(m) = list.into_iter().find(|m| m.name().map(|n| n == wanted).unwrap_or(false)) {
+                return Some(m);
+            }
+        }
+    }
+    dock.primary_monitor().ok().flatten().or(dock.current_monitor().ok().flatten())
+}
+
+/// Position et taille voulues de la bande du dock (pixels physiques).
+fn dock_geometry(dock: &WebviewWindow, wanted: &str) -> Option<(i32, i32, u32, u32)> {
+    let monitor = dock_monitor(dock, wanted)?;
     let scale = monitor.scale_factor();
     let size = monitor.size();
     let pos = monitor.position();
     let h = ((DOCK_STRIP_HEIGHT * scale).round() as u32).min(size.height);
-    dock.set_size(PhysicalSize::new(size.width, h))?;
-    dock.set_position(PhysicalPosition::new(
-        pos.x,
-        pos.y + size.height as i32 - h as i32,
-    ))?;
+    Some((pos.x, pos.y + size.height as i32 - h as i32, size.width, h))
+}
+
+/// Colle la bande du dock en bas de l'écran voulu, sur toute sa largeur.
+/// D'abord la position (Windows peut redimensionner la fenêtre en changeant
+/// d'écran si l'échelle diffère), puis la taille, puis la position à nouveau.
+fn place_dock(dock: &WebviewWindow, wanted: &str) -> tauri::Result<()> {
+    let Some((x, y, w, h)) = dock_geometry(dock, wanted) else {
+        return Err(tauri::Error::WindowNotFound);
+    };
+    dock.set_position(PhysicalPosition::new(x, y))?;
+    dock.set_size(PhysicalSize::new(w, h))?;
+    dock.set_position(PhysicalPosition::new(x, y))?;
     Ok(())
+}
+
+/// Écrans branchés, pour le réglage « Écran du dock ».
+#[derive(serde::Serialize)]
+struct MonitorInfo {
+    name: String,
+    label: String,
+    primary: bool,
+}
+
+#[tauri::command]
+fn list_monitors(app: AppHandle) -> Vec<MonitorInfo> {
+    let Some(dock) = app.get_webview_window("dock") else { return vec![] };
+    let primary = dock.primary_monitor().ok().flatten().and_then(|m| m.name().cloned());
+    dock.available_monitors()
+        .unwrap_or_default()
+        .into_iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let name = m.name().cloned().unwrap_or_default();
+            let s = m.size();
+            let is_primary = primary.as_deref() == Some(name.as_str());
+            MonitorInfo {
+                label: format!(
+                    "Écran {} ({}×{}){}",
+                    i + 1,
+                    s.width,
+                    s.height,
+                    if is_primary { ", principal" } else { "" }
+                ),
+                name,
+                primary: is_primary,
+            }
+        })
+        .collect()
 }
 
 /// Fil de fond : laisse passer les clics hors du dock, prévient l'interface quand
@@ -591,6 +646,7 @@ fn spawn_watcher(app: AppHandle) {
         let mut last_emit = Instant::now();
         let mut last_taskbar = Instant::now();
         let mut last_fullscreen_check = Instant::now();
+        let mut last_screen_check = Instant::now();
         loop {
             let Some(dock) = app.get_webview_window("dock") else {
                 std::thread::sleep(Duration::from_millis(200));
@@ -632,11 +688,25 @@ fn spawn_watcher(app: AppHandle) {
                 last_emit = Instant::now();
             }
 
+            // Écran branché, débranché ou changé de résolution : on recolle le dock.
+            if last_screen_check.elapsed() >= Duration::from_secs(2) {
+                last_screen_check = Instant::now();
+                let wanted = state.config.lock().unwrap().monitor.clone();
+                if let (Some(g), Ok(p), Ok(sz)) =
+                    (dock_geometry(&dock, &wanted), dock.outer_position(), dock.outer_size())
+                {
+                    if (p.x, p.y, sz.width, sz.height) != g {
+                        let _ = place_dock(&dock, &wanted);
+                    }
+                }
+            }
+
             // Jeu ou vidéo en plein écran : le dock s'efface.
             let fg_changed = win::events::take_foreground_changed();
             if fg_changed || last_fullscreen_check.elapsed() >= Duration::from_secs(1) {
                 last_fullscreen_check = Instant::now();
-                let mut fullscreen = win::is_fullscreen(win::events::foreground());
+                let mut fullscreen =
+                    win::is_fullscreen(win::events::foreground(), win::window_hwnd(&dock));
                 if fullscreen {
                     // Menu ouvert par la touche Windows par-dessus un jeu ou une vidéo.
                     let mut until = state.shown_over_fullscreen_until.lock().unwrap();
@@ -809,7 +879,8 @@ fn main() {
             set_capture_exclusion(app.handle(), config_liquid);
 
             win::events::set_foreground(apps::foreground_window());
-            place_dock(&dock)?;
+            let wanted = app.state::<AppState>().config.lock().unwrap().monitor.clone();
+            place_dock(&dock, &wanted)?;
             dock.show()?;
             spawn_watcher(app.handle().clone());
             Ok(())
@@ -856,6 +927,7 @@ fn main() {
             set_hit_rect,
             background_apps,
             set_memory_low,
+            list_monitors,
             quit_background_app,
             quit,
         ])

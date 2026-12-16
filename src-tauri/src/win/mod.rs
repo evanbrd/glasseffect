@@ -37,7 +37,8 @@ pub fn plain_hwnd(w: &tauri::Window) -> Option<HWND> {
 }
 
 /// Une fenêtre au premier plan couvre-t-elle tout son écran (jeu, vidéo) ?
-pub fn is_fullscreen(hwnd: isize) -> bool {
+/// `dock` : seule une app en plein écran sur l'écran du dock le fait disparaître.
+pub fn is_fullscreen(hwnd: isize, dock: Option<HWND>) -> bool {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
@@ -59,6 +60,11 @@ pub fn is_fullscreen(hwnd: isize) -> bool {
             return false;
         }
         let mon = MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        if let Some(d) = dock {
+            if MonitorFromWindow(d, MONITOR_DEFAULTTONEAREST) != mon {
+                return false;
+            }
+        }
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
             ..Default::default()
