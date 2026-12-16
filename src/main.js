@@ -689,12 +689,19 @@ function tickClock() {
   $clock.querySelector(".date").textContent = now.toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
 }
 
+// Opacité du fond des panneaux (réglage 0-100, 50 = d'origine).
+function applyBgOpacity() {
+  const v = config.bg_opacity ?? 50;
+  document.documentElement.style.setProperty("--bg-a", String(v / 50));
+}
+
 async function init() {
   tickClock();
   setInterval(tickClock, 5000);
   config = await invoke("get_config");
   document.documentElement.style.setProperty("--icon", config.icon_size + "px");
   document.body.classList.toggle("light", config.theme === "light");
+  applyBgOpacity();
   await refresh();
   // Windows prévient le dock quand une fenêtre s'ouvre, se ferme ou passe devant :
   // pas besoin de vérifier sans arrêt. Un contrôle lent reste là par sécurité.

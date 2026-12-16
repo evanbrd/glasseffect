@@ -82,7 +82,7 @@ fn save_config(app: AppHandle, state: State<AppState>, config: Config) -> Result
         win::taskbar::set_glass(config.taskbar_glass, config.theme != "light");
     }
     win::hotkey::set_enabled(config.win_key_launcher);
-    apply_theme(&app, &config.theme);
+    apply_theme(&app, &config.theme, config.bg_opacity);
     set_capture_exclusion(&app, config.liquid_glass);
     config::save(&app, &config)?;
     *state.config.lock().unwrap() = config;
@@ -218,11 +218,18 @@ fn set_glass(
 }
 
 /// Teinte du verre : sombre ou clair. Le flou lui-même vient de Windows.
-fn apply_theme(app: &AppHandle, theme: &str) {
+fn apply_theme(app: &AppHandle, theme: &str, opacity: u32) {
     let dark = theme != "light";
+    // Le réglage « opacité du fond » (50 = d'origine) épaissit ou allège le voile.
+    let f = opacity.min(100) as f64 / 50.0;
+    let alpha = |base: f64| (base * f).round().clamp(0.0, 230.0) as u8;
     // Couleur ABGR : voile très léger pour que le verre reste bien transparent.
-    let clear_tint: u32 = if dark { 0x6e_1a_14_12 } else { 0x40_f6_f4_f2 };
-    let tint = if dark { Some((24, 24, 28, 40)) } else { Some((235, 235, 240, 35)) };
+    let clear_tint: u32 = if dark {
+        (alpha(110.0) as u32) << 24 | 0x1a_14_12
+    } else {
+        (alpha(64.0) as u32) << 24 | 0xf6_f4_f2
+    };
+    let tint = if dark { Some((24, 24, 28, alpha(40.0))) } else { Some((235, 235, 240, alpha(35.0))) };
     for label in GLASS_WINDOWS {
         if let Some(glass) = app.get_window(label) {
             let _ = glass.set_theme(Some(if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
@@ -675,6 +682,7 @@ fn main() {
             let config = config::load(app.handle());
             let config_win_key = config.win_key_launcher;
             let config_theme = config.theme.clone();
+            let config_opacity = config.bg_opacity;
             let config_liquid = config.liquid_glass;
             if config.hide_taskbar {
                 win::taskbar::set_visible(false);
@@ -709,7 +717,7 @@ fn main() {
                     win::glass::disable_system_corners(h);
                 }
             }
-            apply_theme(app.handle(), &config_theme);
+            apply_theme(app.handle(), &config_theme, config_opacity);
 
             let handle = app.handle().clone();
             let handle2 = app.handle().clone();

@@ -13,6 +13,7 @@ $settings.innerHTML = `
   </div>
   <div class="set-title">Réglages</div>
 
+  <div class="set-body">
   <div class="set-group">
     <label class="set-row">
       <span>Taille des icônes</span>
@@ -31,6 +32,11 @@ $settings.innerHTML = `
         <button data-v="light">Clair</button>
       </div>
     </div>
+    <label class="set-row">
+      <span>Opacité du fond</span>
+      <input type="range" id="set-bg" min="0" max="100" step="5" />
+      <span class="set-value" id="set-bg-v"></span>
+    </label>
   </div>
 
   <div class="set-group">
@@ -48,13 +54,11 @@ $settings.innerHTML = `
       <span>Bloquer la touche Windows à 100 % <small class="set-note">(administrateur + redémarrage)</small><br /><small class="set-note" id="set-remap-msg"></small></span>
       <button class="set-btn" id="set-remap">Activer</button>
     </div>
-  </div>
-
-  <div class="set-group">
     <div class="set-row">
       <span>Mises à jour <small class="set-note" id="set-ver"></small><br /><small class="set-note" id="set-upd-msg"></small></span>
       <button class="set-btn" id="set-update">Rechercher</button>
     </div>
+  </div>
   </div>
 
   <div class="set-footer">
@@ -78,6 +82,8 @@ function settingsCanAutoClose() {
 }
 
 function placeSettings() {
+  // Jamais plus haut que la place au-dessus du dock : le milieu défile, le bas reste visible.
+  $settings.style.maxHeight = Math.max(240, window.innerHeight - popupBottom() - 10) + "px";
   const w = $settings.offsetWidth;
   $settings.style.left = Math.max(8, window.innerWidth / 2 - w / 2) + "px";
   $settings.style.bottom = popupBottom() + "px";
@@ -97,6 +103,8 @@ function fillSettings() {
   s$("#set-size-v").textContent = config.icon_size + " px";
   s$("#set-mag").value = config.magnification;
   s$("#set-mag-v").textContent = config.magnification <= 1.001 ? "Non" : "×" + config.magnification.toFixed(1);
+  s$("#set-bg").value = config.bg_opacity ?? 50;
+  s$("#set-bg-v").textContent = (config.bg_opacity ?? 50) + " %";
   for (const b of s$("#set-theme").children) b.classList.toggle("on", b.dataset.v === config.theme);
   s$("#set-taskbar").checked = config.hide_taskbar;
   s$("#set-autohide").checked = config.auto_hide;
@@ -155,6 +163,13 @@ s$("#set-size").addEventListener("input", (e) => {
 s$("#set-mag").addEventListener("input", (e) => {
   config.magnification = Number(e.target.value);
   s$("#set-mag-v").textContent = config.magnification <= 1.001 ? "Non" : "×" + config.magnification.toFixed(1);
+  saveSettings();
+});
+
+s$("#set-bg").addEventListener("input", (e) => {
+  config.bg_opacity = Number(e.target.value);
+  applyBgOpacity();
+  s$("#set-bg-v").textContent = config.bg_opacity + " %";
   saveSettings();
 });
 

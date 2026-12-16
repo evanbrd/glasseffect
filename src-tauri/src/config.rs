@@ -37,6 +37,8 @@ pub struct Config {
     pub liquid_glass: bool,
     /// Barre des tâches Windows en verre, quand elle est affichée.
     pub taskbar_glass: bool,
+    /// Opacité du fond des panneaux, de 0 (verre clair) à 100 (fond presque plein).
+    pub bg_opacity: u32,
     /// Le premier lancement (accueil) est passé.
     pub welcomed: bool,
 }
@@ -54,6 +56,7 @@ impl Default for Config {
             auto_hide: false,
             taskbar_glass: true,
             liquid_glass: true,
+            bg_opacity: 50,
             welcomed: false,
         }
     }
