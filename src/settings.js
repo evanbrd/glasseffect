@@ -109,12 +109,13 @@ function openSettings() {
   fillSettings();
   $settings.hidden = false;
   placeSettings();
+  popIn($settings);
 }
 
 function closeSettings() {
   if (!settingsOpen) return;
   settingsOpen = false;
-  $settings.hidden = true;
+  popOut($settings);
   if (!config.welcomed) {
     config.welcomed = true;
     saveSettings();

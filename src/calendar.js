@@ -104,12 +104,13 @@ function openCalendar() {
   $clockEl.classList.add("active");
   renderCalendar();
   placeCalendar();
+  popIn($calendar, $clockEl);
 }
 
 function closeCalendar() {
   if (!calendarOpen) return;
   calendarOpen = false;
-  $calendar.hidden = true;
+  popOut($calendar);
   $clockEl.classList.remove("active");
   reportLayout();
 }

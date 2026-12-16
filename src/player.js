@@ -176,6 +176,7 @@ function openPlayer() {
   $player.hidden = false;
   $live.classList.add("active");
   placePlayer();
+  popIn($player, $live);
   refreshPlayer();
   playerTimer = setInterval(refreshPlayer, 2000);
   // Le temps avance tout seul entre deux relevés, sans rien demander à Windows.
@@ -185,7 +186,7 @@ function openPlayer() {
 function closePlayer() {
   if (!playerOpen) return;
   playerOpen = false;
-  $player.hidden = true;
+  popOut($player);
   $live.classList.remove("active");
   clearInterval(playerTimer);
   clearInterval(tickTimer);

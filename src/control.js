@@ -125,6 +125,7 @@ async function openControl() {
   $cc.hidden = false;
   $ccBtn.classList.add("active");
   placeControl();
+  popIn($cc, $ccBtn);
   refreshControl();
   invoke("get_brightness")
     .then((b) => {
@@ -143,7 +144,7 @@ async function openControl() {
 function closeControl() {
   if (!ccOpen) return;
   ccOpen = false;
-  $cc.hidden = true;
+  popOut($cc);
   $ccBtn.classList.remove("active");
   clearInterval(ccTimer);
   resetConfirm();

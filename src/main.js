@@ -267,6 +267,57 @@ function unmagnify() {
   requestAnimationFrame(follow);
 }
 
+// ---------- Animations : les menus sortent du dock et y rentrent ----------
+
+const POP_IN_MS = 280;
+const POP_OUT_MS = 170;
+
+// Le verre (fenêtre native) suit le menu pendant toute l'animation.
+function followLayout(ms) {
+  const end = performance.now() + ms;
+  const step = () => {
+    reportLayout();
+    if (performance.now() < end) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Fait sortir `el` du dock, depuis le bouton `from` (ou le centre du dock).
+function popIn(el, from) {
+  el.classList.remove("pop-out");
+  const r = el.getBoundingClientRect();
+  const src = (from || $panel).getBoundingClientRect();
+  const ox = src.left + src.width / 2 - r.left;
+  el.style.transformOrigin = `${Math.round(ox)}px calc(100% + ${POPUP_GAP + 10}px)`;
+  el.classList.remove("pop-in");
+  void el.offsetWidth; // relance l'animation
+  el.classList.add("pop-in");
+  followLayout(POP_IN_MS + 40);
+}
+
+// Fait rentrer `el` dans le dock, puis le cache.
+function popOut(el) {
+  if (el.hidden) return;
+  el.classList.remove("pop-in");
+  el.classList.add("pop-out");
+  followLayout(POP_OUT_MS + 40);
+  clearTimeout(el._popTimer);
+  el._popTimer = setTimeout(() => {
+    if (!el.classList.contains("pop-out")) return;
+    el.classList.remove("pop-out");
+    el.hidden = true;
+    reportLayout();
+  }, POP_OUT_MS);
+}
+
+// Menu en train de se refermer : son verre le suit tant qu'aucun autre n'est ouvert.
+function closingPopupRect() {
+  const el = document.querySelector(".popup.pop-out:not([hidden])");
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, width: r.width, height: r.height };
+}
+
 function hoverZone() {
   const r = $panel.getBoundingClientRect();
   const extra = iconSize() * (config.magnification - 1) + 6;
@@ -395,6 +446,7 @@ function reportLayout() {
       (typeof calendarRect === "function" && calendarRect()) ||
       (typeof settingsRect === "function" && settingsRect()) ||
       (typeof playerRect === "function" && playerRect()) ||
+      closingPopupRect() ||
       null;
     const ck = JSON.stringify(popup);
     if (ck !== lastPopup) {

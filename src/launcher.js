@@ -48,6 +48,7 @@ async function openLauncher() {
   $launcherBtn.classList.add("active");
   $search.value = "";
   placeLauncher();
+  popIn($launcher, $launcherBtn);
   invoke("focus_dock").finally(() => $search.focus());
   try {
     allApps = await invoke("list_apps");
@@ -60,7 +61,7 @@ async function openLauncher() {
 function closeLauncher() {
   if (!launcherOpen) return;
   launcherOpen = false;
-  $launcher.hidden = true;
+  popOut($launcher);
   $launcherBtn.classList.remove("active");
   reportLayout();
 }

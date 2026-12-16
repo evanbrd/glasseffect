@@ -878,3 +878,24 @@ body.liquid #panel, body.liquid #live { background: transparent; }
 body.liquid.light .lq::after { background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(240, 240, 245, 0.3)); }
 
 .set-note { opacity: 0.55; font-size: 11px; }
+
+/* ---------- Animations : les menus sortent du dock ---------- */
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.35); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pop-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(10px) scale(0.35); }
+}
+.pop-in { animation: pop-in 0.28s cubic-bezier(0.2, 0.9, 0.25, 1.06) both; }
+.pop-out { animation: pop-out 0.17s cubic-bezier(0.5, 0, 0.75, 0.4) both; pointer-events: none; }
+
+/* Le menu contextuel jaillit aussi de l'icône. */
+#menu:not([hidden]) { animation: pop-in 0.18s cubic-bezier(0.2, 0.9, 0.25, 1.06) both; transform-origin: 50% 100%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in, .pop-out, #menu:not([hidden]) { animation-duration: 1ms; }
+}
