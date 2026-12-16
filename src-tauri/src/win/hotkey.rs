@@ -427,19 +427,29 @@ pub fn install(
 }
 
 /// Passe une fenêtre au premier plan même si Windows bloque normalement ce changement.
+/// On n'attache plus notre fil au clavier de l'app au premier plan (AttachThreadInput) :
+/// d'après le journal d'Evan, le menu Démarrer s'ouvrait juste après. À la place, on
+/// envoie un mouvement de souris nul (notre app devient « la dernière à avoir reçu une
+/// action », ce qui l'autorise à passer devant), comme le fait PowerToys.
 pub fn force_foreground(hwnd: windows::Win32::Foundation::HWND) {
-    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
-    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT_MOUSE, MOUSEINPUT, MOUSEEVENTF_MOVE};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
     unsafe {
-        let fg = GetForegroundWindow();
-        let fg_thread = GetWindowThreadProcessId(fg, None);
-        let me = GetCurrentThreadId();
-        let attached = fg_thread != 0 && fg_thread != me && AttachThreadInput(me, fg_thread, true).as_bool();
-        let _ = SetForegroundWindow(hwnd);
-        if attached {
-            let _ = AttachThreadInput(me, fg_thread, false);
+        if GetForegroundWindow() == hwnd {
+            return;
         }
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dwFlags: MOUSEEVENTF_MOVE,
+                    dwExtraInfo: OUR_INPUT,
+                    ..Default::default()
+                },
+            },
+        };
+        SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
+        let ok = SetForegroundWindow(hwnd).as_bool();
+        write_log(&format!("notre menu passe devant : {}", if ok { "oui" } else { "REFUSE par Windows" }));
     }
 }
