@@ -195,6 +195,7 @@ fn set_glass(
     label: String,
     rect: Option<CssRect>,
     radius: f64,
+    shape: Option<Vec<[f64; 2]>>,
 ) -> Result<(), String> {
     if !GLASS_WINDOWS.contains(&label.as_str()) {
         return Err("verre inconnu".into());
@@ -211,7 +212,12 @@ fn set_glass(
         Some(rect) => {
             let r = to_screen(&dock, rect).ok_or("position inconnue")?;
             let scale = dock.scale_factor().map_err(|e| e.to_string())?;
-            win::glass::place(gh, dh, r.x, r.y, r.w, r.h, (radius * scale).round() as i32);
+            let pts: Option<Vec<(i32, i32)>> = shape.map(|v| {
+                v.iter()
+                    .map(|[x, y]| ((x * scale).round() as i32, (y * scale).round() as i32))
+                    .collect()
+            });
+            win::glass::place(gh, dh, r.x, r.y, r.w, r.h, (radius * scale).round() as i32, pts.as_deref());
         }
         None => win::glass::hide(gh),
     }

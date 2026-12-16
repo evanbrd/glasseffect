@@ -25,10 +25,10 @@ let hovering = false;
 // celle-ci est fausse et les menus le chevauchaient.
 const DOCK_BOTTOM = 3; // --bottom
 const POPUP_GAP = 20;
-let restPanelHeight = 0;
+// Hauteur du dock au repos (sans effet loupe), calculée sans dépendre de la loupe.
 function panelRestHeight() {
-  if (!hovering || !restPanelHeight) restPanelHeight = $panel.offsetHeight || restPanelHeight;
-  return restPanelHeight;
+  if (!config) return $panel.offsetHeight;
+  return Math.max(iconSize(), $tray.offsetHeight, $left.offsetHeight) + PAD * 2;
 }
 function popupBottom() {
   return DOCK_BOTTOM + panelRestHeight() + POPUP_GAP;
@@ -46,6 +46,8 @@ const FALLBACK_ICON =
   );
 
 const norm = (p) => p.toLowerCase();
+// Coupe un nom au premier caractère invisible (anciens noms abîmés, ex. « Spotify\u00008… »).
+const cleanName = (n) => (n || "").split(/[\u0000-\u001f]/)[0].trim();
 const iconSize = () => config.icon_size;
 
 // ---------- Données ----------
@@ -76,7 +78,7 @@ function buildItems() {
   }
   const list = config.pinned.map((p) => ({
     key: norm(p.path),
-    name: p.name,
+    name: cleanName(p.name),
     path: p.path,
     args: p.args || "",
     pinned: true,
@@ -100,7 +102,7 @@ function appName(exe, fallback) {
     names.set(exe, null);
     invoke("app_name", { path: exe })
       .then((n) => {
-        names.set(exe, n || fallback);
+        names.set(exe, cleanName(n) || fallback);
         render();
       })
       .catch(() => names.set(exe, fallback));
@@ -483,6 +485,119 @@ let lastHit = "";
 let lastPopup = "";
 let lastLive = "";
 
+// ---------- Forme du verre pendant l'effet loupe ----------
+// Le haut du verre suit les icônes grossies, toujours à la même distance au-dessus
+// d'elles ; ailleurs il reste à sa hauteur normale. Renvoie les points du contour
+// (en px, relatifs au coin haut-gauche du dock), ou null quand le dock est au repos.
+
+const SHAPE_STEP = 3;
+let $outline = null;
+let $dockBg = null;
+
+function dockShape() {
+  if (!hovering) return null;
+  const pr = $panel.getBoundingClientRect();
+  const W = Math.round(pr.width);
+  const H = Math.round(pr.height);
+  const rest = Math.min(H, panelRestHeight());
+  if (!W || H <= rest + 0.5) return null;
+  const n = W + 1;
+  const step = new Float32Array(n).fill(rest);
+  for (const c of $items.children) {
+    if (c.classList.contains("separator")) continue;
+    const r = c.getBoundingClientRect();
+    const need = pr.bottom - r.top + PAD;
+    if (need <= rest) continue;
+    const a = Math.max(0, Math.floor(r.left - pr.left - 2));
+    const b = Math.min(W, Math.ceil(r.right - pr.left + 2));
+    for (let x = a; x <= b; x++) if (step[x] < need) step[x] = need;
+  }
+  // Arrondit les épaules (dilatation par un disque) puis les creux (fermeture).
+  const disk = (R) => Array.from({ length: 2 * R + 1 }, (_, i) => Math.sqrt(R * R - (i - R) ** 2) - R);
+  const dilate = (f, k, R) => {
+    const g = new Float32Array(n);
+    for (let x = 0; x < n; x++) {
+      let m = -1e9;
+      for (let d = -R; d <= R; d++) {
+        const v = f[Math.min(n - 1, Math.max(0, x + d))] + k[d + R];
+        if (v > m) m = v;
+      }
+      g[x] = m;
+    }
+    return g;
+  };
+  const erode = (f, k, R) => {
+    const g = new Float32Array(n);
+    for (let x = 0; x < n; x++) {
+      let m = 1e9;
+      for (let d = -R; d <= R; d++) {
+        const v = f[Math.min(n - 1, Math.max(0, x + d))] - k[d + R];
+        if (v < m) m = v;
+      }
+      g[x] = m;
+    }
+    return g;
+  };
+  const k1 = disk(8);
+  const k2 = disk(16);
+  let h = dilate(step, k1, 8);
+  h = erode(dilate(h, k2, 16), k2, 16);
+  for (let x = 0; x < n; x++) h[x] = Math.min(H, Math.max(rest, h[x], step[x]));
+
+  // Contour : haut (avec les coins arrondis du dock), puis le bas arrondi.
+  const R = RADIUS;
+  const pts = [];
+  const corner = (x) => {
+    const dx = x < R ? R - x : x > W - R ? x - (W - R) : 0;
+    return dx ? R - Math.sqrt(Math.max(0, R * R - dx * dx)) : 0;
+  };
+  for (let x = 0; x <= W; x += x < R || x > W - R - SHAPE_STEP ? 1 : SHAPE_STEP) {
+    pts.push([x, H - h[x] + corner(x)]);
+  }
+  if (pts[pts.length - 1][0] !== W) pts.push([W, H - h[W] + corner(W)]);
+  for (let i = 0; i <= 8; i++) {
+    const t = (i / 8) * (Math.PI / 2);
+    pts.push([W - R + R * Math.cos(t), H - R + R * Math.sin(t)]);
+  }
+  for (let i = 0; i <= 8; i++) {
+    const t = Math.PI / 2 + (i / 8) * (Math.PI / 2);
+    pts.push([R + R * Math.cos(t), H - R + R * Math.sin(t)]);
+  }
+  return pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+}
+
+function applyShape(pts) {
+  if (!pts) {
+    if ($panel.classList.contains("shaped")) {
+      $panel.classList.remove("shaped");
+      const lq = $panel.querySelector(":scope > .lq");
+      if (lq) lq.style.clipPath = "";
+    }
+    return;
+  }
+  // Seuls le fond, le verre liquide et le liseré prennent la forme : les infobulles restent visibles.
+  if (!$dockBg) {
+    $dockBg = document.createElement("div");
+    $dockBg.className = "dock-bg";
+    $panel.prepend($dockBg);
+  }
+  $panel.classList.add("shaped");
+  const clip = "polygon(" + pts.map(([x, y]) => `${x}px ${y}px`).join(",") + ")";
+  $dockBg.style.clipPath = clip;
+  const lq = $panel.querySelector(":scope > .lq");
+  if (lq) lq.style.clipPath = clip;
+  if (!$outline) {
+    $outline = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    $outline.classList.add("dock-outline");
+    $outline.innerHTML =
+      '<defs><linearGradient id="dock-outline-g" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/>' +
+      '<stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient></defs><path/>';
+    $panel.append($outline);
+  }
+  $outline.querySelector("path").setAttribute("d", "M" + pts.map(([x, y]) => `${x} ${y}`).join("L") + "Z");
+}
+
 function reportLayout() {
   if (layoutQueued || !config) return;
   layoutQueued = true;
@@ -506,11 +621,13 @@ function reportLayout() {
     if (!anyPopupOpen() && !pointerInside) scheduleTuck();
     const r = $panel.getBoundingClientRect();
     const panel = { x: r.left, y: r.top, width: r.width, height: r.height };
-    const pk = JSON.stringify(panel);
+    const shape = dockShape();
+    applyShape(shape);
+    const pk = JSON.stringify(panel) + JSON.stringify(shape);
     if (pk !== lastPanel) {
       lastPanel = pk;
       const liquid = typeof lqActive !== "undefined" && lqActive;
-      invoke("set_glass", { label: "glass-dock", rect: liquid ? null : panel, radius: RADIUS }).catch(console.error);
+      invoke("set_glass", { label: "glass-dock", rect: liquid ? null : panel, radius: RADIUS, shape }).catch(console.error);
     }
 
     const popup =

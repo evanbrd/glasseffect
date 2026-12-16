@@ -1,12 +1,12 @@
 //! Le verre : une fenêtre floutée (acrylique) placée juste sous le dock,
 //! découpée en rectangle arrondi à la taille du panneau.
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
     DWM_WINDOW_CORNER_PREFERENCE,
 };
-use windows::Win32::Graphics::Gdi::{CreateRoundRectRgn, SetWindowRgn};
+use windows::Win32::Graphics::Gdi::{CreatePolygonRgn, CreateRoundRectRgn, SetWindowRgn, WINDING};
 use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, ShowWindow, SWP_NOACTIVATE, SWP_NOOWNERZORDER, SWP_SHOWWINDOW, SW_HIDE,
 };
@@ -24,7 +24,8 @@ pub fn disable_system_corners(hwnd: HWND) {
 }
 
 /// Place le verre (coordonnées physiques, écran) juste sous la fenêtre du dock.
-pub fn place(glass: HWND, dock: HWND, x: i32, y: i32, w: i32, h: i32, radius: i32) {
+/// `shape` : contour libre (points relatifs au coin haut-gauche), sinon rectangle arrondi.
+pub fn place(glass: HWND, dock: HWND, x: i32, y: i32, w: i32, h: i32, radius: i32, shape: Option<&[(i32, i32)]>) {
     unsafe {
         let _ = SetWindowPos(
             glass,
@@ -35,8 +36,16 @@ pub fn place(glass: HWND, dock: HWND, x: i32, y: i32, w: i32, h: i32, radius: i3
             h,
             SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW,
         );
-        let d = radius * 2;
-        let rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d);
+        let rgn = match shape {
+            Some(pts) if pts.len() >= 3 => {
+                let pts: Vec<POINT> = pts.iter().map(|&(x, y)| POINT { x, y }).collect();
+                CreatePolygonRgn(&pts, WINDING)
+            }
+            _ => {
+                let d = radius * 2;
+                CreateRoundRectRgn(0, 0, w + 1, h + 1, d, d)
+            }
+        };
         // Windows devient propriétaire de la région : pas de DeleteObject.
         SetWindowRgn(glass, Some(rgn), true);
     }
