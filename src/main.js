@@ -23,7 +23,7 @@ let hovering = false;
 // Les menus se placent d'après la taille « au repos » du dock, jamais d'après sa
 // position à l'écran : pendant la loupe ou quand il remonte (masquage auto),
 // celle-ci est fausse et les menus le chevauchaient.
-const DOCK_BOTTOM = 10; // --bottom
+const DOCK_BOTTOM = 3; // --bottom
 const POPUP_GAP = 20;
 let restPanelHeight = 0;
 function panelRestHeight() {
@@ -393,7 +393,8 @@ function closingPopupRect() {
 function hoverZone() {
   const r = $panel.getBoundingClientRect();
   const extra = iconSize() * (config.magnification - 1) + 6;
-  return { left: r.left, right: r.right, top: r.top - extra, bottom: r.bottom };
+  // Jusqu'au bord de l'écran : la souris tout en bas reste « sur » le dock.
+  return { left: r.left, right: r.right, top: r.top - extra, bottom: window.innerHeight };
 }
 
 document.addEventListener("mousemove", (e) => {
