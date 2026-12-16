@@ -87,6 +87,15 @@ fn describe_log(w: WPARAM, l: LPARAM) -> String {
     let extra = (l.0 >> 16) & 0xffff;
     format!("touche vk={vk:#x} msg={msg:#x} flags={flags:#x} extra={extra:#x} : {what}")
 }
+/// Dernière réinstallation du crochet (pour le journal).
+static LAST_REHOOK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Remet notre crochet en tête de la chaîne : un autre programme (l'explorateur
+/// Windows par exemple) peut installer le sien après nous et voir la touche avant.
+pub fn rehook() {
+    post_hook(WM_REHOOK);
+}
+
 /// Fil du crochet clavier.
 static KBD_THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -118,8 +127,9 @@ pub fn start_menu_appeared() {
     }
     let last = LAST_WIN.load(Ordering::Relaxed);
     write_log(&format!(
-        "MENU DEMARRER apparu (dernier appui vu il y a {} ms) -> referme",
-        now_ms().saturating_sub(last)
+        "MENU DEMARRER apparu (dernier appui vu il y a {} ms, crochet remis en tete il y a {} ms) -> referme",
+        now_ms().saturating_sub(last),
+        now_ms().saturating_sub(LAST_REHOOK.load(Ordering::Relaxed))
     ));
     // On le referme seulement : ouvrir/fermer notre menu ici créait des allers-retours.
     dismiss_start();
@@ -339,9 +349,9 @@ pub fn install(
         );
         let mut current = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0).ok();
         write_log(if current.is_some() { "crochet installe" } else { "ECHEC installation du crochet" });
-        // Toutes les 5 s, on réinstalle le crochet : il repasse en tête (avant ceux
+        // Chaque seconde (et à chaque changement de fenêtre active), on réinstalle le crochet : il repasse en tête (avant ceux
         // d'autres logiciels) et revient si Windows l'avait retiré sans prévenir.
-        let _ = SetTimer(None, 0, 5000, None);
+        let _ = SetTimer(None, 0, 1000, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             if msg.hwnd.is_invalid() && (msg.message == WM_TIMER || msg.message == WM_REHOOK) {
@@ -351,6 +361,7 @@ pub fn install(
                         if let Some(old) = current.replace(new) {
                             let _ = UnhookWindowsHookEx(old);
                         }
+                        LAST_REHOOK.store(now_ms(), Ordering::Relaxed);
                     }
                 }
                 continue;

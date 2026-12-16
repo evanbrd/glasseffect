@@ -53,6 +53,7 @@ unsafe extern "system" fn on_event(
             super::hotkey::start_menu_appeared();
             return;
         }
+        super::hotkey::rehook();
         if pid != std::process::id() {
             FOREGROUND.store(hwnd.0 as isize, Ordering::Relaxed);
             FOREGROUND_CHANGED.store(true, Ordering::Relaxed);
