@@ -56,6 +56,47 @@ pub fn win_recent() -> bool {
     last != 0 && now_ms().saturating_sub(last) < 3000
 }
 
+// ---------- Dernières touches (pour le journal) ----------
+// On garde les 12 dernières frappes, sans les lettres ni les chiffres (« lettre »),
+// pour voir quelle touche précède l'ouverture du menu Démarrer.
+
+const RING: usize = 12;
+static RING_KEYS: [std::sync::atomic::AtomicU64; RING] = [const { std::sync::atomic::AtomicU64::new(0) }; RING];
+static RING_POS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn remember_key(kb: &KBDLLHOOKSTRUCT, msg: u32) {
+    let mut vk = kb.vkCode as u64 & 0xff;
+    if (0x30..=0x5a).contains(&vk) || (0x60..=0x69).contains(&vk) || vk >= 0xba {
+        vk = 0x100; // lettre, chiffre ou signe : on ne note pas laquelle
+    }
+    let up = (msg == WM_KEYUP || msg == WM_SYSKEYUP) as u64;
+    let injected = (kb.flags.0 & LLKHF_INJECTED.0 != 0) as u64;
+    let packed = (now_ms() << 20) | (injected << 13) | (up << 12) | vk;
+    let i = RING_POS.fetch_add(1, Ordering::Relaxed) % RING;
+    RING_KEYS[i].store(packed, Ordering::Relaxed);
+}
+
+fn recent_keys() -> String {
+    let now = now_ms();
+    let mut list: Vec<u64> = RING_KEYS.iter().map(|k| k.load(Ordering::Relaxed)).filter(|&k| k != 0).collect();
+    list.sort();
+    list.iter()
+        .filter(|&&k| now.saturating_sub(k >> 20) < 3000)
+        .map(|&k| {
+            let vk = k & 0x1ff;
+            let name = if vk == 0x100 { "lettre".to_string() } else { format!("{vk:#x}") };
+            format!(
+                "{}{}{} -{}ms",
+                name,
+                if k >> 12 & 1 == 1 { "^" } else { "v" },
+                if k >> 13 & 1 == 1 { "(simulee)" } else { "" },
+                now.saturating_sub(k >> 20)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub fn write_log(line: &str) {
     use std::io::Write;
     let Ok(base) = std::env::var("LOCALAPPDATA") else { return };
@@ -132,15 +173,16 @@ fn now_ms() -> u64 {
 
 /// Le menu Démarrer (ou la recherche) vient de passer devant alors que la touche
 /// Windows doit ouvrir notre menu : on le referme aussitôt.
-pub fn start_menu_appeared() {
+pub fn start_menu_appeared(before: &str) {
     if !ENABLED.load(Ordering::Relaxed) {
         return;
     }
     let last = LAST_WIN.load(Ordering::Relaxed);
     write_log(&format!(
-        "MENU DEMARRER apparu (dernier appui vu il y a {} ms, crochet remis en tete il y a {} ms) -> referme",
+        "MENU DEMARRER apparu (dernier appui vu il y a {} ms, crochet remis en tete il y a {} ms) -> referme\n    avant lui : {before}\n    dernieres touches vues : [{}]",
         now_ms().saturating_sub(last),
-        now_ms().saturating_sub(LAST_REHOOK.load(Ordering::Relaxed))
+        now_ms().saturating_sub(LAST_REHOOK.load(Ordering::Relaxed)),
+        recent_keys()
     ));
     // On le referme seulement : ouvrir/fermer notre menu ici créait des allers-retours.
     dismiss_start();
@@ -212,6 +254,7 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
     if code >= 0 {
         let kb = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let msg = wparam.0 as u32;
+        remember_key(kb, msg);
         if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
             use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_SHIFT, VK_SNAPSHOT};
             let shift = (GetAsyncKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0;

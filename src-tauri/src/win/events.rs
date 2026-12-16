@@ -59,8 +59,12 @@ unsafe extern "system" fn on_event(
         // Le menu Démarrer ne doit jamais rester ouvert quand la touche Windows
         // ouvre notre menu : on le referme aussitôt.
         if is_start_menu(pid) {
-            super::hotkey::start_menu_appeared();
+            let before = PREVIOUS.lock().map(|p| p.clone()).unwrap_or_default();
+            super::hotkey::start_menu_appeared(&before);
             return;
+        }
+        if let Ok(mut p) = PREVIOUS.lock() {
+            *p = describe(hwnd, pid);
         }
         super::hotkey::rehook();
         if pid != std::process::id() {
@@ -73,6 +77,46 @@ unsafe extern "system" fn on_event(
     // Seules les fenêtres principales comptent (pas les boutons, menus…).
     if GetAncestor(hwnd, GA_ROOT) == hwnd {
         WINDOWS_CHANGED.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Fenêtre au premier plan juste avant (pour le journal de la touche Windows).
+static PREVIOUS: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// « programme.exe [classe] (administrateur : oui/non/?) »
+fn describe(hwnd: HWND, pid: u32) -> String {
+    let exe = super::apps::process_path(pid).unwrap_or_else(|| "?".into());
+    let exe = exe.rsplit('\\').next().unwrap_or("").to_string();
+    format!("{exe} [{}] (administrateur : {})", super::apps::class_name(hwnd), elevated(pid))
+}
+
+fn elevated(pid: u32) -> &'static str {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return "?";
+        };
+        let mut token = windows::Win32::Foundation::HANDLE::default();
+        let res = if OpenProcessToken(process, TOKEN_QUERY, &mut token).is_ok() {
+            let mut info = TOKEN_ELEVATION::default();
+            let mut len = 0u32;
+            let ok = GetTokenInformation(
+                token,
+                TokenElevation,
+                Some(&mut info as *mut _ as *mut core::ffi::c_void),
+                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
+                &mut len,
+            )
+            .is_ok();
+            let _ = CloseHandle(token);
+            if !ok { "?" } else if info.TokenIsElevated != 0 { "oui" } else { "non" }
+        } else {
+            "probablement oui"
+        };
+        let _ = CloseHandle(process);
+        res
     }
 }
 
