@@ -377,6 +377,7 @@ function popIn(el, from) {
   void el.offsetWidth; // relance l'animation
   el.classList.add("pop-in");
   followLayout(POP_IN_MS + 40);
+  if (typeof liquidPopupNow === "function") liquidPopupNow(el);
 }
 
 // Fait rentrer `el` dans le dock, puis le cache.

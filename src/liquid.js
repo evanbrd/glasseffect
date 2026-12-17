@@ -31,9 +31,21 @@ const LQ_POPUPS = ["cc", "launcher", "calendar", "settings", "player", "bgapps"]
 let lqPopupAt = 0;
 let lqPopupEl = null;
 
+// Place d'un élément sans son animation (un menu qui sort du dock est encore
+// rétréci) : l'image peut ainsi être prise dès l'ouverture.
+function layoutRect(el) {
+  if (!el.classList.contains("popup")) return el.getBoundingClientRect();
+  let left = 0, top = 0;
+  for (let n = el; n; n = n.offsetParent) {
+    left += n.offsetLeft;
+    top += n.offsetTop;
+  }
+  return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
+}
+
 // Capture ce qu'il y a derrière `targets` et le pose en fond flouté de chacun.
 async function liquidCapture(targets, coarse = false) {
-  const rects = targets.map((el) => el.getBoundingClientRect());
+  const rects = targets.map(layoutRect);
   const left = Math.max(0, Math.min(...rects.map((r) => r.left)) - LQ_PAD);
   const top = Math.max(0, Math.min(...rects.map((r) => r.top)) - LQ_PAD);
   const right = Math.min(window.innerWidth, Math.max(...rects.map((r) => r.right)) + LQ_PAD);
@@ -46,7 +58,7 @@ async function liquidCapture(targets, coarse = false) {
   const img = `url("${url}")`;
   const size = `${rect.width}px ${rect.height}px`;
   targets.forEach((el) => {
-    const r = el.getBoundingClientRect();
+    const r = layoutRect(el);
     const lq = ensureLiquidLayers(el);
     const base = lq.firstElementChild;
     const rim = lq.querySelector(".lq-rim-img");
@@ -70,19 +82,29 @@ async function liquidTick() {
     // Le menu ouvert (lecteur, menu des apps…) : même verre, rafraîchi moins souvent.
     const popup = LQ_POPUPS.find((el) => el && !el.hidden && !el.classList.contains("pop-out"));
     if (popup && lqActive && (popup !== lqPopupEl || performance.now() - lqPopupAt > 900)) {
-      // Attendre la fin de l'animation d'ouverture pour caler l'image.
-      if (!popup.classList.contains("pop-in") || popup.getAnimations().every((a) => a.playState !== "running")) {
-        if (await liquidCapture([popup], true)) {
-          lqPopupEl = popup;
-          lqPopupAt = performance.now();
-        }
-      }
+      await liquidPopupNow(popup);
     }
     if (!popup) lqPopupEl = null;
   } catch (e) {
     console.error(e);
   }
   lqBusy = false;
+}
+
+// Ouverture d'un menu : son verre est capturé tout de suite, sans attendre.
+let lqPopupBusy = false;
+async function liquidPopupNow(popup) {
+  if (lqPopupBusy || !lqActive || !liquidActive()) return;
+  lqPopupBusy = true;
+  try {
+    if (await liquidCapture([popup], true)) {
+      lqPopupEl = popup;
+      lqPopupAt = performance.now();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  lqPopupBusy = false;
 }
 
 function setLiquidClass(on) {
