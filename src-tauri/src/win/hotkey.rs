@@ -76,6 +76,9 @@ fn key_text(vk: u32, scan: u32, shift: bool, caps: bool, altgr: bool) -> Option<
 }
 static WIN_DOWN: AtomicBool = AtomicBool::new(false);
 static OTHER_KEY: AtomicBool = AtomicBool::new(false);
+/// Un « Windows enfoncée » simulé a vraiment été envoyé (raccourci rejoué) : il faudra
+/// envoyer son relâchement. Sans lui, un relâchement seul ouvrirait le menu Démarrer.
+static REPLAYED_DOWN: AtomicBool = AtomicBool::new(false);
 static CALLBACK: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 static ON_SCREENSHOT: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
@@ -105,6 +108,7 @@ fn send_mask() {
     unsafe {
         SendInput(&inputs, std::mem::size_of::<INPUT>() as i32);
     }
+    REPLAYED_DOWN.store(true, Ordering::Relaxed);
 }
 
 /// Journal de la touche Windows (pour comprendre un menu Démarrer qui s'ouvre
@@ -363,6 +367,13 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         if !injected && is_win && down {
             // Windows ne voit pas l'appui sur la touche Windows tant qu'on ne sait pas
             // si c'est un raccourci (Win+E…) ou un appui seul (menu du dock).
+            // Un relâchement perdu (dock resté longtemps inactif, crochet réinstallé…)
+            // laissait la touche « enfoncée » pour toujours : au-delà de 1,5 s sans
+            // nouvelle de la touche, c'est un nouvel appui.
+            let stale = now_ms().saturating_sub(LAST_WIN.load(Ordering::Relaxed)) > 1500;
+            if stale {
+                WIN_DOWN.store(false, Ordering::Relaxed);
+            }
             if !WIN_DOWN.swap(true, Ordering::Relaxed) {
                 OTHER_KEY.store(false, Ordering::Relaxed);
                 WIN_VK.store(kb.vkCode, Ordering::Relaxed);
@@ -456,6 +467,10 @@ pub fn install(
                     }
                     WM_WIN_UP => {
                         use windows::Win32::UI::Input::KeyboardAndMouse::KEYEVENTF_KEYUP;
+                        // Jamais de relâchement seul : Windows y répond en ouvrant Démarrer.
+                        if !REPLAYED_DOWN.swap(false, Ordering::Relaxed) {
+                            continue;
+                        }
                         let up = [key_input(VK_LWIN.0, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP)];
                         SendInput(&up, std::mem::size_of::<INPUT>() as i32);
                         continue;
