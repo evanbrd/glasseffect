@@ -316,3 +316,13 @@ pub fn click(id: &str, button: &str, x: i32, y: i32) {
         }
     }
 }
+
+/// Un menu contextuel (classe « #32768 ») est-il affiché ?
+pub fn popup_menu_open() -> bool {
+    let class = to_wide("#32768");
+    unsafe {
+        FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null())
+            .map(|h| IsWindowVisible(h).as_bool())
+            .unwrap_or(false)
+    }
+}

@@ -687,7 +687,9 @@ fn spawn_watcher(app: AppHandle) {
             if popup {
                 let down = apps::mouse_button_down();
                 if down && !was_down && !inside {
-                    let _ = app.emit_to("dock", "outside-click", ());
+                    // Clic dans le menu d'une app (ouvert depuis la flèche) : on le signale.
+                    let in_menu = win::tray::popup_menu_open();
+                    let _ = app.emit_to("dock", "outside-click", in_menu);
                 }
                 was_down = down;
             } else {

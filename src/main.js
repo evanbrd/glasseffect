@@ -483,13 +483,15 @@ listen("pointer-left", () => {
 });
 
 // Clic ailleurs sur l'écran : on ferme ce qui est ouvert.
-listen("outside-click", () => {
+listen("outside-click", (e) => {
+  // Clic dans le menu d'une app ouvert depuis la flèche : la flèche reste ouverte.
+  const inAppMenu = e && e.payload === true;
   if (menuOpen) closeMenu();
   if (typeof closeControl === "function") closeControl();
   if (typeof closeLauncher === "function") closeLauncher();
   if (typeof closeCalendar === "function") closeCalendar();
   if (typeof closePlayer === "function") closePlayer();
-  if (typeof closeBgApps === "function") closeBgApps();
+  if (typeof closeBgApps === "function" && !inAppMenu) closeBgApps();
   if (typeof closeSettings === "function" && settingsCanAutoClose()) closeSettings();
 });
 

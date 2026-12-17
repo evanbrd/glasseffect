@@ -45,8 +45,19 @@ function renderBgApps({ tray, list }) {
     b.append(img);
     if (tray) {
       b.title = app.tip || "";
+      // Icône nette de l'app (celle de la zone de notification est en 16 px, floue) ;
+      // à défaut, l'image envoyée par l'app.
       if (app.image) img.src = app.image;
-      else loadIcon(app.path, img);
+      if (app.path) {
+        if (icons.has(app.path)) img.src = icons.get(app.path);
+        else
+          invoke("get_icon", { path: app.path })
+            .then((url) => {
+              icons.set(app.path, url);
+              img.src = url;
+            })
+            .catch(() => {});
+      }
       const send = (button, e) => {
         const r = b.getBoundingClientRect();
         const x = e && e.clientX ? e.clientX : r.left + r.width / 2;
@@ -62,7 +73,6 @@ function renderBgApps({ tray, list }) {
         e.preventDefault();
         e.stopPropagation();
         send("right", e);
-        closeBgApps();
       });
     } else {
       b.title = app.name + "\nClic : ouvrir · Clic droit : quitter";
