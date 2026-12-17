@@ -14,7 +14,7 @@ unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> windows::core::
     let mut buf = [0u16; 64];
     let n = GetClassNameW(hwnd, &mut buf) as usize;
     let class = String::from_utf16_lossy(&buf[..n]);
-    if CLASSES.contains(&class.as_str()) {
+    if CLASSES.contains(&class.as_str()) && hwnd.0 as isize != super::tray::our_window() {
         list.push(hwnd);
     }
     true.into()

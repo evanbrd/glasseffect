@@ -193,3 +193,18 @@ unsafe fn bitmap_rgba(hbmp: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
     }
     Some((w as u32, h as u32, pixels))
 }
+
+/// Image PNG (data URL) d'une icône déjà chargée (icônes de la zone de notification).
+pub fn hicon_png(icon: HICON) -> Option<String> {
+    unsafe {
+        let mut info = ICONINFO::default();
+        GetIconInfo(icon, &mut info).ok()?;
+        let r = bitmap_rgba(info.hbmColor);
+        if !info.hbmColor.is_invalid() {
+            let _ = DeleteObject(HGDIOBJ(info.hbmColor.0));
+        }
+        let _ = DeleteObject(HGDIOBJ(info.hbmMask.0));
+        let (w, h, px) = r?;
+        to_png_url(w, h, &px).ok()
+    }
+}

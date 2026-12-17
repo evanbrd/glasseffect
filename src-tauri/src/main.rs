@@ -169,6 +169,19 @@ fn set_memory_low(app: AppHandle, low: bool) {
 }
 
 #[tauri::command]
+fn tray_icons() -> Vec<win::tray::TrayIcon> {
+    win::tray::list()
+}
+
+/// Clic sur une icône de la zone de notification (coordonnées CSS du dock).
+#[tauri::command]
+fn tray_click(app: AppHandle, id: String, button: String, x: f64, y: f64) {
+    let Some(dock) = app.get_webview_window("dock") else { return };
+    let Some(p) = to_screen(&dock, CssRect { x, y, width: 0.0, height: 0.0 }) else { return };
+    win::tray::click(&id, &button, p.x, p.y);
+}
+
+#[tauri::command]
 async fn background_apps() -> Vec<apps::BackgroundApp> {
     tauri::async_runtime::spawn_blocking(apps::background_apps)
         .await
@@ -558,6 +571,7 @@ fn set_hit_rect(app: AppHandle, state: State<AppState>, rect: Option<CssRect>, p
 
 #[tauri::command]
 fn quit(app: AppHandle) {
+    win::tray::stop();
     win::taskbar::set_glass(false, true);
     win::taskbar::set_visible(true);
     app.exit(0);
@@ -881,6 +895,11 @@ fn main() {
             win::events::set_foreground(apps::foreground_window());
             let wanted = app.state::<AppState>().config.lock().unwrap().monitor.clone();
             place_dock(&dock, &wanted)?;
+            if let Some((x, y, w, h)) = dock_geometry(&dock, &wanted) {
+                // Rectangle donné aux apps qui cherchent la barre des tâches : le bas du dock.
+                let bar = (60.0 * dock.scale_factor().unwrap_or(1.0)) as i32;
+                win::tray::start((x, y + h as i32 - bar, w as i32, bar));
+            }
             dock.show()?;
             spawn_watcher(app.handle().clone());
             Ok(())
@@ -928,6 +947,8 @@ fn main() {
             background_apps,
             set_memory_low,
             list_monitors,
+            tray_icons,
+            tray_click,
             quit_background_app,
             quit,
         ])

@@ -21,7 +21,15 @@ function placeBgApps() {
   reportLayout();
 }
 
-function renderBgApps(list) {
+// Icônes de la zone de notification (envoyées par les apps elles-mêmes) ;
+// à défaut, les apps ouvertes sans fenêtre visible.
+async function loadBgList() {
+  const tray = await invoke("tray_icons").catch(() => []);
+  if (tray.length) return { tray: true, list: tray };
+  return { tray: false, list: await invoke("background_apps").catch(() => []) };
+}
+
+function renderBgApps({ tray, list }) {
   $bgapps.replaceChildren();
   if (!list.length) {
     const e = document.createElement("div");
@@ -33,30 +41,53 @@ function renderBgApps(list) {
   for (const app of list) {
     const b = document.createElement("button");
     b.className = "bg-app";
-    b.title = app.name + "\nClic : ouvrir · Clic droit : quitter";
     const img = document.createElement("img");
-    loadIcon(app.path, img);
     b.append(img);
-    b.addEventListener("click", () => {
-      invoke("launch", { path: app.path }).catch(console.error);
-      closeBgApps();
-    });
-    b.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      b.classList.add("quitting");
-      invoke("quit_background_app", { path: app.path })
-        .then(() => setTimeout(refreshBgApps, 400))
-        .catch(console.error);
-    });
+    if (tray) {
+      b.title = app.tip || "";
+      if (app.image) img.src = app.image;
+      else loadIcon(app.path, img);
+      const send = (button, e) => {
+        const r = b.getBoundingClientRect();
+        const x = e && e.clientX ? e.clientX : r.left + r.width / 2;
+        const y = e && e.clientY ? e.clientY : r.top;
+        invoke("tray_click", { id: app.id, button, x, y }).catch(console.error);
+      };
+      // Clic = comme un clic sur l'icône dans la barre de Windows ; clic droit = menu de l'app.
+      b.addEventListener("click", (e) => {
+        send(e.detail >= 2 ? "double" : "left", e);
+        if (e.detail >= 2) closeBgApps();
+      });
+      b.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        send("right", e);
+        closeBgApps();
+      });
+    } else {
+      b.title = app.name + "\nClic : ouvrir · Clic droit : quitter";
+      loadIcon(app.path, img);
+      b.addEventListener("click", () => {
+        invoke("launch", { path: app.path }).catch(console.error);
+        closeBgApps();
+      });
+      b.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        b.classList.add("quitting");
+        invoke("quit_background_app", { path: app.path })
+          .then(() => setTimeout(refreshBgApps, 400))
+          .catch(console.error);
+      });
+    }
     $bgapps.append(b);
   }
 }
 
 async function refreshBgApps() {
-  const list = await invoke("background_apps").catch(() => []);
+  const data = await loadBgList();
   if (!bgOpen) return;
-  renderBgApps(list);
+  renderBgApps(data);
   placeBgApps();
 }
 
@@ -70,9 +101,9 @@ async function openBgApps() {
   unmagnify();
   bgOpen = true;
   $bgBtn.classList.add("active");
-  const list = await invoke("background_apps").catch(() => []);
+  const data = await loadBgList();
   if (!bgOpen) return;
-  renderBgApps(list);
+  renderBgApps(data);
   $bgapps.hidden = false;
   placeBgApps();
   popIn($bgapps, $bgBtn);
