@@ -169,6 +169,9 @@ html, body {
 
 #menu button:hover { background: rgba(255, 255, 255, 0.12); }
 #menu button.danger { color: #ff8a80; }
+#menu.picker button { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menu button.current { font-weight: 600; }
+#menu button.current::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 #menu hr { border: 0; height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.12); }
 
 /* ---------- Zone de droite du dock : centre de contrôle et horloge ---------- */

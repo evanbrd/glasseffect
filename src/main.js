@@ -240,6 +240,11 @@ function rebuild() {
 async function onItemClick(el) {
   const it = itemByKey(el.dataset.key);
   if (!it) return;
+  if (it.wins.length > 1) {
+    if (pickerToggled === it.key) pickerToggled = null;
+    else openWindowPicker(el, it);
+    return;
+  }
   if (it.wins.length) {
     await invoke("activate_app", { hwnds: it.wins.map((w) => w.hwnd) });
   } else {
@@ -275,6 +280,40 @@ function bringUpWhenOpen(key) {
     if (Date.now() - t0 < 6000) setTimeout(check, 700);
   };
   setTimeout(check, 700);
+}
+
+// Plusieurs fenêtres de la même app : on choisit laquelle passer devant.
+function openWindowPicker(el, it) {
+  const front = it.wins.some((w) => w.hwnd === foreground);
+  const entries = [{ title: it.name }];
+  for (const w of it.wins) {
+    entries.push({
+      label: w.title || it.name,
+      current: w.hwnd === foreground,
+      action: () => {
+        invoke("focus_window", { hwnd: w.hwnd });
+        setTimeout(refresh, 250);
+      },
+    });
+  }
+  entries.push("-");
+  if (front) {
+    entries.push({
+      label: "Tout réduire",
+      action: () => {
+        invoke("activate_app", { hwnds: it.wins.map((w) => w.hwnd) });
+        setTimeout(refresh, 250);
+      },
+    });
+  }
+  entries.push({
+    label: "Nouvelle fenêtre",
+    action: () => invoke("launch", { path: it.launch || it.path, args: it.args || null }).catch(console.error),
+  });
+  const r = el.getBoundingClientRect();
+  openMenu(entries, r.left + r.width / 2);
+  $menu.classList.add("picker");
+  pickerKey = it.key;
 }
 
 function forgetLaunch(it) {
@@ -782,6 +821,7 @@ function reportLayout() {
 
 function openMenu(entries, anchorX, anchorY) {
   $menu.replaceChildren();
+  $menu.classList.remove("picker");
   for (const e of entries) {
     if (e === "-") {
       $menu.append(document.createElement("hr"));
@@ -794,6 +834,8 @@ function openMenu(entries, anchorX, anchorY) {
       const b = document.createElement("button");
       b.textContent = e.label;
       if (e.danger) b.className = "danger";
+      if (e.current) b.className = "current";
+      b.title = e.label;
       b.addEventListener("click", () => {
         closeMenu();
         e.action();
@@ -824,8 +866,15 @@ function closeMenu() {
   reportLayout();
 }
 
+let pickerKey = null; // icône dont le choix de fenêtre est ouvert
+let pickerToggled = null; // re-clic sur cette icône : on ferme sans rouvrir
+
 document.addEventListener("mousedown", (e) => {
-  if (menuOpen && !$menu.contains(e.target)) closeMenu();
+  if (menuOpen && !$menu.contains(e.target)) {
+    const item = e.target.closest && e.target.closest(".item");
+    pickerToggled = $menu.classList.contains("picker") && item && item.dataset.key === pickerKey ? pickerKey : null;
+    closeMenu();
+  }
 });
 
 function openItemMenu(el) {
