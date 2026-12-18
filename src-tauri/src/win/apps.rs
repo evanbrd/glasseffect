@@ -10,12 +10,14 @@ use windows::Win32::Storage::FileSystem::{
     GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    GetProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{
+    ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetClassNameW, GetWindow, GetWindowLongPtrW,
+    AllowSetForegroundWindow, EnumChildWindows, EnumWindows, ASFW_ANY, GetClassNameW, GetWindow, GetWindowLongPtrW,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
     PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, GW_OWNER, SW_MINIMIZE,
     SW_RESTORE, SW_SHOWNORMAL, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
@@ -307,27 +309,70 @@ pub fn display_name(path: &str) -> String {
 }
 
 pub fn launch(path: &str, args: &str) -> Result<(), String> {
+    // Le clic vient d'avoir lieu sur le dock : on a le droit de passer la main,
+    // l'app lancée (ou déjà ouverte qui se réveille) pourra donc venir devant.
+    unsafe {
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
+    }
+    let res = shell_open(path, args);
+    let res = match res {
+        Ok(()) => Ok(()),
+        // Les raccourcis shell:AppsFolder\… passent toujours par l'Explorateur.
+        Err(e) if path.to_lowercase().starts_with("shell:") => {
+            shell_open("explorer.exe", path).map_err(|e2| format!("{e} / explorer : {e2}"))
+        }
+        Err(e) => Err(e),
+    };
+    log_launch(path, args, &res);
+    res.map_err(|e| format!("impossible de lancer {path} ({e})"))
+}
+
+fn shell_open(path: &str, args: &str) -> Result<(), String> {
     let file = to_wide(path);
     let params = to_wide(args);
-    let res = unsafe {
-        ShellExecuteW(
-            None,
-            w!("open"),
-            PCWSTR(file.as_ptr()),
-            if args.is_empty() {
-                PCWSTR::null()
-            } else {
-                PCWSTR(params.as_ptr())
-            },
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI,
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: if args.is_empty() { PCWSTR::null() } else { PCWSTR(params.as_ptr()) },
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
     };
-    // ShellExecute renvoie une valeur > 32 quand tout va bien.
-    if res.0 as isize > 32 {
-        Ok(())
-    } else {
-        Err(format!("impossible de lancer {path}"))
+    unsafe {
+        if let Err(e) = ShellExecuteExW(&mut info) {
+            return Err(format!("{:#x}", e.code().0));
+        }
+        if !info.hProcess.is_invalid() {
+            let pid = GetProcessId(info.hProcess);
+            if pid != 0 {
+                let _ = AllowSetForegroundWindow(pid);
+            }
+            let _ = CloseHandle(info.hProcess);
+        }
+    }
+    Ok(())
+}
+
+/// Journal des lancements : %LOCALAPPDATA%\GlassEffect\lancement.log (32 Ko au plus).
+fn log_launch(path: &str, args: &str, res: &Result<(), String>) {
+    use std::io::Write;
+    let Ok(base) = std::env::var("LOCALAPPDATA") else { return };
+    let dir = std::path::Path::new(&base).join("GlassEffect");
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("lancement.log");
+    if std::fs::metadata(&file).map(|m| m.len() > 32 * 1024).unwrap_or(false) {
+        let _ = std::fs::remove_file(&file);
+    }
+    let when = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let status = match res {
+        Ok(()) => "ok".to_string(),
+        Err(e) => format!("ÉCHEC {e}"),
+    };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+        let _ = writeln!(f, "{when} {path} {args} -> {status}");
     }
 }
 

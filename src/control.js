@@ -3,7 +3,29 @@
 
 const $cc = document.getElementById("cc");
 const $ccBtn = document.getElementById("cc-btn");
-$ccBtn.innerHTML = ICONS.wifi + ICONS.speaker;
+$ccBtn.innerHTML = ICONS.wifi + ICONS.speaker + '<span class="batt" hidden></span>';
+
+// Batterie à côté du wifi et du son (cachée sur un PC sans batterie).
+const $batt = $ccBtn.querySelector(".batt");
+function batteryIcon(pct, charging) {
+  const w = Math.max(1.5, (15 * pct) / 100);
+  const low = pct <= 20 && !charging;
+  return `<svg viewBox="0 0 26 24" class="batt-svg${low ? " low" : ""}"><rect x="1.5" y="6.5" width="20" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="23" y="10" width="2" height="4" rx="1" fill="currentColor"/><rect x="4" y="9" width="${w.toFixed(1)}" height="6" rx="1.4" fill="currentColor" class="batt-fill"/>${
+    charging ? '<path d="M12.6 7.2 9 12.6h3l-1 4.2 3.8-5.6h-3z" fill="#ffd54a" stroke="rgba(0,0,0,.45)" stroke-width=".6"/>' : ""
+  }</svg>`;
+}
+async function refreshBattery() {
+  const b = await invoke("battery").catch(() => null);
+  if (!b) {
+    $batt.hidden = true;
+    return;
+  }
+  $batt.hidden = false;
+  $batt.innerHTML = batteryIcon(b.percent, b.charging) + `<small>${b.percent}%</small>`;
+  $batt.title = `Batterie : ${b.percent} %${b.charging ? " (en charge)" : ""}`;
+}
+refreshBattery();
+setInterval(refreshBattery, 30000);
 
 let ccOpen = false;
 let ccTimer = null;

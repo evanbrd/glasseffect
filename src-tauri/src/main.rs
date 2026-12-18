@@ -168,6 +168,25 @@ fn set_memory_low(app: AppHandle, low: bool) {
     });
 }
 
+#[derive(serde::Serialize)]
+struct Battery {
+    percent: u8,
+    charging: bool,
+}
+
+/// Niveau de la batterie, ou rien sur un PC fixe.
+#[tauri::command]
+fn battery() -> Option<Battery> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut st = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut st).ok()? };
+    // 128 = pas de batterie, 255 = inconnu ; 255 en pourcentage = inconnu aussi.
+    if st.BatteryFlag & 128 != 0 || st.BatteryFlag == 255 || st.BatteryLifePercent > 100 {
+        return None;
+    }
+    Some(Battery { percent: st.BatteryLifePercent, charging: st.ACLineStatus == 1 })
+}
+
 #[tauri::command]
 fn tray_icons() -> Vec<win::tray::TrayIcon> {
     win::tray::list()
@@ -958,6 +977,7 @@ fn main() {
             set_memory_low,
             list_monitors,
             tray_icons,
+            battery,
             tray_click,
             quit_background_app,
             quit,

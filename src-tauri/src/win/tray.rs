@@ -265,7 +265,12 @@ pub fn list() -> Vec<TrayIcon> {
     let mut guard = ICONS.lock().unwrap();
     let Some(icons) = guard.as_mut() else { return vec![] };
     icons.retain(|_, i| unsafe { IsWindow(Some(HWND(i.hwnd as *mut _))).as_bool() });
-    let mut v: Vec<(&String, &Icon)> = icons.iter().filter(|(_, i)| !i.hidden && i.callback != 0).collect();
+    let mut v: Vec<(&String, &Icon)> = icons
+        .iter()
+        // Les icônes du système (batterie, réseau, son…) appartiennent à explorer.exe :
+        // le dock les affiche déjà lui-même, et on ne peut pas les piloter.
+        .filter(|(_, i)| !i.hidden && i.callback != 0 && !i.path.to_lowercase().ends_with("\\explorer.exe"))
+        .collect();
     v.sort_by_key(|(_, i)| i.order);
     v.into_iter()
         .map(|(k, i)| TrayIcon { id: k.clone(), tip: i.tip.clone(), image: i.image.clone(), path: i.path.clone() })

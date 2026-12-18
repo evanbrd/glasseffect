@@ -46,6 +46,7 @@ const FALLBACK_ICON =
   );
 
 const norm = (p) => p.toLowerCase();
+const baseName = (p) => norm(p || "").split(/[\\/]/).pop();
 // Coupe un nom au premier caractère invisible (anciens noms abîmés, ex. « Spotify\u00008… »).
 const cleanName = (n) => (n || "").split(/[\u0000-\u001f]/)[0].trim();
 const iconSize = () => config.icon_size;
@@ -83,9 +84,38 @@ function buildItems() {
     args: p.args || "",
     launch: p.launch || "",
     pinned: true,
-    wins: (groups.get(norm(p.path)) || {}).wins || [],
+    wins: [],
   }));
-  const pinnedKeys = new Set(list.map((i) => i.key));
+  // Une app épinglée retrouve ses fenêtres même si elle tourne depuis un autre
+  // chemin (ex. Claude dans app-1.x\, Spotify du Store) : même chemin, même
+  // identifiant d'app Windows, ou à défaut même nom d'exécutable.
+  const claimed = new Set();
+  const claim = (it, k) => {
+    if (!groups.has(k) || claimed.has(k)) return false;
+    claimed.add(k);
+    it.wins.push(...groups.get(k).wins);
+    return true;
+  };
+  for (const it of list) claim(it, it.key);
+  for (const it of list) {
+    if (it.wins.length) continue;
+    const aumid = [it.launch, it.path]
+      .map((x) => norm(x || ""))
+      .find((x) => x.startsWith("shell:appsfolder\\"));
+    if (aumid) {
+      const id = aumid.slice("shell:appsfolder\\".length);
+      for (const [k, g] of groups) {
+        if (k === aumid || g.wins.some((w) => norm(w.aumid || "") === id)) claim(it, k);
+      }
+    }
+    if (it.wins.length) continue;
+    const base = baseName(it.path);
+    if (!base.endsWith(".exe")) continue;
+    for (const [k, g] of groups) {
+      if (g.path && !k.startsWith("shell:") && baseName(g.path) === base) claim(it, k);
+    }
+  }
+  const pinnedKeys = new Set([...list.map((i) => i.key), ...claimed]);
   runningOrder = runningOrder.filter((k) => groups.has(k) && !pinnedKeys.has(k));
   for (const k of groups.keys()) {
     if (!pinnedKeys.has(k) && !runningOrder.includes(k)) runningOrder.push(k);
@@ -216,9 +246,44 @@ async function onItemClick(el) {
     el.classList.add("launching");
     setTimeout(() => el.classList.remove("launching"), 1800);
     const target = await launchTarget(it);
-    await invoke("launch", target).catch(console.error);
+    try {
+      await invoke("launch", target);
+    } catch (e) {
+      console.error(e);
+      // Raccourci retenu cassé : on oublie et on lance le chemin de l'épingle.
+      if (target.path !== it.path) {
+        forgetLaunch(it);
+        await invoke("launch", { path: it.path, args: it.args || null }).catch(console.error);
+      }
+    }
+    bringUpWhenOpen(it.key);
   }
   setTimeout(refresh, 250);
+}
+
+// Si l'app lancée (ou déjà ouverte en arrière-plan) montre une fenêtre restée
+// derrière les autres, on la passe devant, une seule fois.
+function bringUpWhenOpen(key) {
+  const t0 = Date.now();
+  const check = async () => {
+    await refresh();
+    const it = itemByKey(key);
+    if (it && it.wins.length) {
+      if (!it.wins.some((w) => w.hwnd === foreground)) invoke("focus_window", { hwnd: it.wins[0].hwnd });
+      return;
+    }
+    if (Date.now() - t0 < 6000) setTimeout(check, 700);
+  };
+  setTimeout(check, 700);
+}
+
+function forgetLaunch(it) {
+  it.launch = "";
+  const p = config.pinned.find((x) => norm(x.path) === it.key);
+  if (p && p.launch) {
+    p.launch = "";
+    invoke("save_config", { config }).catch(console.error);
+  }
 }
 
 // Comment lancer une app épinglée : de préférence comme le menu Démarrer

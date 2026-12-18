@@ -192,6 +192,11 @@ html, body {
   color: var(--text);
 }
 .tray-btn svg { width: 18px; height: 18px; }
+.batt { display: flex; align-items: center; gap: 3px; }
+.batt[hidden] { display: none; }
+.tray-btn .batt-svg { width: 22px; height: 20px; }
+.batt-svg.low .batt-fill { fill: #ff5a52; }
+.batt small { font-size: 12px; font-weight: 600; opacity: 0.9; }
 .tray-btn:hover, .tray-btn.active { background: rgba(255, 255, 255, 0.18); }
 
 #clock {
