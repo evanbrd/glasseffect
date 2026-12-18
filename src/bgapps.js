@@ -114,14 +114,32 @@ async function openBgApps() {
   const data = await loadBgList();
   if (!bgOpen) return;
   renderBgApps(data);
+  bgSig = JSON.stringify(data.list.map((a) => a.id || a.path));
   $bgapps.hidden = false;
   placeBgApps();
   popIn($bgapps, $bgBtn);
+  // Une app quittée depuis son menu disparaît tout de suite de la liste.
+  clearInterval(bgTimer);
+  bgTimer = setInterval(refreshBgSilently, 1000);
+}
+
+let bgTimer = null;
+let bgSig = "";
+async function refreshBgSilently() {
+  if (!bgOpen) return clearInterval(bgTimer);
+  const data = await loadBgList();
+  const sig = JSON.stringify(data.list.map((a) => a.id || a.path));
+  if (sig === bgSig || !bgOpen) return;
+  bgSig = sig;
+  renderBgApps(data);
+  placeBgApps();
 }
 
 function closeBgApps() {
   if (!bgOpen) return;
   bgOpen = false;
+  clearInterval(bgTimer);
+  bgSig = "";
   $bgBtn.classList.remove("active");
   if (!$bgapps.hidden) popOut($bgapps);
   reportLayout();

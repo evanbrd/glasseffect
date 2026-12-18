@@ -271,7 +271,7 @@ function renderGrid(resetScroll = true) {
     b.draggable = true;
     b.addEventListener("dragstart", (e) => {
       e.dataTransfer.effectAllowed = "copy";
-      e.dataTransfer.setData("text/ge-app", JSON.stringify({ name: app.name, path: app.exe || app.id }));
+      e.dataTransfer.setData("text/ge-app", JSON.stringify({ name: app.name, path: app.exe || app.id, launch: app.id }));
     });
     b.addEventListener("mousemove", () => select(i, false));
     b.addEventListener("contextmenu", (e) => {
@@ -345,7 +345,7 @@ function appMenu(app, x, y) {
         : {
             label: "Garder dans le dock",
             action: () => {
-              config.pinned.push({ name: app.name, path: app.exe || app.id, args: "" });
+              config.pinned.push({ name: app.name, path: app.exe || app.id, args: "", launch: app.id });
               saveConfig();
             },
           },

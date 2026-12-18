@@ -13,6 +13,11 @@ pub struct PinnedApp {
     /// Arguments passés au lancement.
     #[serde(default)]
     pub args: String,
+    /// Ce qu'on lance au clic (raccourci du menu Démarrer, shell:AppsFolder\…).
+    /// Vide : on lance `path`. Certaines apps (Discord…) ne démarrent pas
+    /// correctement si on lance leur exécutable directement.
+    #[serde(default)]
+    pub launch: String,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -96,6 +101,7 @@ fn default_pinned() -> Vec<PinnedApp> {
             name: n.into(),
             path: p,
             args: String::new(),
+            launch: String::new(),
         })
         .collect()
 }

@@ -884,6 +884,14 @@ fn main() {
                         let h = handle.clone();
                         std::thread::spawn(move || {
                             std::thread::sleep(Duration::from_millis(120));
+                            // Un jeu garde la souris cachée et bloquée tant qu'il est au
+                            // premier plan : le dock passe devant et libère la souris.
+                            if let Some(d) = h.get_webview_window("dock").as_ref().and_then(win::window_hwnd) {
+                                win::hotkey::force_foreground(d);
+                                unsafe {
+                                    let _ = windows::Win32::UI::WindowsAndMessaging::ClipCursor(None);
+                                }
+                            }
                             let _ = h.emit_to("dock", "toggle-launcher", ());
                         });
                         return;

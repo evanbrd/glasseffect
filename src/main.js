@@ -81,6 +81,7 @@ function buildItems() {
     name: cleanName(p.name),
     path: p.path,
     args: p.args || "",
+    launch: p.launch || "",
     pinned: true,
     wins: (groups.get(norm(p.path)) || {}).wins || [],
   }));
@@ -214,13 +215,32 @@ async function onItemClick(el) {
   } else {
     el.classList.add("launching");
     setTimeout(() => el.classList.remove("launching"), 1800);
-    await invoke("launch", { path: it.path, args: it.args }).catch(console.error);
+    const target = await launchTarget(it);
+    await invoke("launch", target).catch(console.error);
   }
   setTimeout(refresh, 250);
 }
 
+// Comment lancer une app épinglée : de préférence comme le menu Démarrer
+// (raccourci ou shell:AppsFolder), retrouvé une fois puis gardé dans les réglages.
+async function launchTarget(it) {
+  if (it.launch) return { path: it.launch, args: null };
+  if (!it.pinned || it.args || it.path.startsWith("shell:") || it.path.toLowerCase().endsWith(".lnk"))
+    return { path: it.path, args: it.args };
+  const apps = await invoke("list_apps").catch(() => []);
+  const match = apps.find((a) => a.exe && norm(a.exe) === it.key);
+  if (!match) return { path: it.path, args: it.args };
+  const p = config.pinned.find((x) => norm(x.path) === it.key);
+  if (p) {
+    p.launch = match.id;
+    invoke("save_config", { config }).catch(console.error);
+  }
+  it.launch = match.id;
+  return { path: match.id, args: null };
+}
+
 function pin(it) {
-  config.pinned.push({ name: it.name, path: it.path, args: it.args });
+  config.pinned.push({ name: it.name, path: it.path, args: it.args, launch: it.launch || "" });
   saveConfig();
 }
 
@@ -294,7 +314,7 @@ $panel.addEventListener("drop", (e) => {
   e.preventDefault();
   const app = JSON.parse(raw);
   config.pinned = config.pinned.filter((p) => norm(p.path) !== norm(app.path));
-  config.pinned.splice(dropIndex(e.clientX), 0, { name: app.name, path: app.path, args: "" });
+  config.pinned.splice(dropIndex(e.clientX), 0, { name: app.name, path: app.path, args: "", launch: app.launch || "" });
   if (typeof closeLauncher === "function") closeLauncher(true);
   signature = "";
   saveConfig();
@@ -622,7 +642,11 @@ function reportLayout() {
         if (prev[label] !== "null") invoke("set_glass", { label, rect: null, radius: 0 }).catch(console.error);
       }
       lastPanel = lastLive = lastPopup = "null";
-      const strip = { x: 0, y: window.innerHeight - 3, width: window.innerWidth, height: 3 };
+      // Zone qui fait revenir le dock : le bas de l'écran, un peu plus haute sous le dock.
+      const pr = $panel.getBoundingClientRect();
+      const strip = pr.width
+        ? { x: Math.max(0, pr.left - 60), y: window.innerHeight - 8, width: pr.width + 120, height: 8 }
+        : { x: 0, y: window.innerHeight - 3, width: window.innerWidth, height: 3 };
       const sk = JSON.stringify(strip);
       if (sk !== lastHit) {
         lastHit = sk;
