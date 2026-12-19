@@ -16,6 +16,7 @@ pub mod update;
 pub mod remap;
 pub mod winglass;
 pub mod tray;
+pub mod thumbs;
 
 use windows::Win32::Foundation::HWND;
 

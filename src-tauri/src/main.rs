@@ -168,6 +168,34 @@ fn set_memory_low(app: AppHandle, low: bool) {
     });
 }
 
+#[derive(Deserialize)]
+struct ThumbSlot {
+    hwnd: isize,
+    rect: CssRect,
+}
+
+/// Aperçus en direct des fenêtres (choix de la fenêtre au clic). Vide = tout retirer.
+#[tauri::command]
+fn show_thumbs(app: AppHandle, slots: Vec<ThumbSlot>) {
+    if slots.is_empty() {
+        win::thumbs::hide();
+        return;
+    }
+    let Some(dock) = app.get_webview_window("dock") else { return };
+    let (Some(h), Ok(scale)) = (win::window_hwnd(&dock), dock.scale_factor()) else { return };
+    let px: Vec<win::thumbs::Slot> = slots
+        .iter()
+        .map(|s| win::thumbs::Slot {
+            hwnd: s.hwnd,
+            x: (s.rect.x * scale).round() as i32,
+            y: (s.rect.y * scale).round() as i32,
+            w: (s.rect.width * scale).round() as i32,
+            h: (s.rect.height * scale).round() as i32,
+        })
+        .collect();
+    win::thumbs::show(h, &px);
+}
+
 #[derive(serde::Serialize)]
 struct Battery {
     percent: u8,
@@ -978,6 +1006,7 @@ fn main() {
             list_monitors,
             tray_icons,
             battery,
+            show_thumbs,
             tray_click,
             quit_background_app,
             quit,

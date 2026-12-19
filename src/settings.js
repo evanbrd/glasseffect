@@ -65,6 +65,7 @@ $settings.innerHTML = `
         <div class="set-group">
           <label class="set-row toggle"><span>Masquer le dock automatiquement</span><input type="checkbox" id="set-autohide" /></label>
           <label class="set-row toggle"><span>Afficher la musique à côté du dock</span><input type="checkbox" id="set-live" /></label>
+          <label class="set-row toggle"><span>Aperçu des fenêtres (app avec plusieurs fenêtres)</span><input type="checkbox" id="set-previews" /></label>
           <label class="set-row toggle"><span>Cacher la barre des tâches Windows</span><input type="checkbox" id="set-taskbar" /></label>
           <label class="set-row toggle" id="row-tbglass"><span>Barre des tâches Windows en verre</span><input type="checkbox" id="set-tbglass" /></label>
         </div>
@@ -152,6 +153,7 @@ function fillSettings() {
   s$("#row-tbglass").hidden = config.hide_taskbar;
   s$("#set-winkey").checked = config.win_key_launcher;
   s$("#set-live").checked = config.show_live;
+  s$("#set-previews").checked = config.window_previews !== false;
   invoke("get_autostart").then((on) => (s$("#set-autostart").checked = on));
   fillUpdate();
   fillRemap();
@@ -236,6 +238,7 @@ bindToggle("#set-autohide", "auto_hide", () => {
   if (!config.auto_hide) setTucked(false);
 });
 bindToggle("#set-winkey", "win_key_launcher");
+bindToggle("#set-previews", "window_previews");
 bindToggle("#set-live", "show_live", () => typeof refreshLive === "function" && refreshLive());
 
 s$("#set-autostart").addEventListener("change", (e) => {

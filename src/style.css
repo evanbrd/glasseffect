@@ -171,6 +171,18 @@ html, body {
 #menu button.danger { color: #ff8a80; }
 #menu.picker button { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #menu button.current { font-weight: 600; }
+#menu:has(.win-cards) { max-width: calc(100vw - 16px); }
+.win-cards { display: flex; gap: 8px; padding: 2px 4px 6px; }
+.win-card { width: 216px; padding: 6px; border-radius: 12px; cursor: default; }
+.win-card:hover { background: rgba(255, 255, 255, 0.12); }
+.win-card.current { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35); }
+.wc-head { display: flex; align-items: center; gap: 6px; height: 22px; margin-bottom: 6px; }
+.wc-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#menu .wc-close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 6px; font-size: 15px; line-height: 1; opacity: 0; text-align: center; }
+.win-card:hover .wc-close { opacity: 0.8; }
+#menu .wc-close:hover { background: #e5484d; color: #fff; opacity: 1; }
+.wc-thumb { height: 126px; border-radius: 8px; background: rgba(0, 0, 0, 0.25); display: grid; place-items: center; }
+.wc-thumb img { width: 40px; height: 40px; opacity: 0.6; }
 #menu button.current::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 #menu hr { border: 0; height: 1px; margin: 4px 6px; background: rgba(255, 255, 255, 0.12); }
 

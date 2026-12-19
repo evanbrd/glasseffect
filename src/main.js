@@ -282,19 +282,56 @@ function bringUpWhenOpen(key) {
   setTimeout(check, 700);
 }
 
-// Plusieurs fenêtres de la même app : on choisit laquelle passer devant.
+// Plusieurs fenêtres de la même app : on choisit laquelle passer devant,
+// en aperçus des fenêtres (réglable) ou en simple liste.
 function openWindowPicker(el, it) {
   const front = it.wins.some((w) => w.hwnd === foreground);
+  const pick = (w) => {
+    invoke("focus_window", { hwnd: w.hwnd });
+    setTimeout(refresh, 250);
+  };
   const entries = [{ title: it.name }];
-  for (const w of it.wins) {
-    entries.push({
-      label: w.title || it.name,
-      current: w.hwnd === foreground,
-      action: () => {
-        invoke("focus_window", { hwnd: w.hwnd });
-        setTimeout(refresh, 250);
-      },
-    });
+  if (config.window_previews) {
+    const row = document.createElement("div");
+    row.className = "win-cards";
+    for (const w of it.wins) {
+      const card = document.createElement("div");
+      card.className = "win-card" + (w.hwnd === foreground ? " current" : "");
+      card.dataset.hwnd = w.hwnd;
+      const head = document.createElement("div");
+      head.className = "wc-head";
+      const t = document.createElement("span");
+      t.textContent = w.title || it.name;
+      t.title = w.title || it.name;
+      const x = document.createElement("button");
+      x.className = "wc-close";
+      x.title = "Fermer cette fenêtre";
+      x.textContent = "×";
+      x.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        closeMenu();
+        invoke("close_windows", { hwnds: [w.hwnd] });
+        setTimeout(refresh, 400);
+      });
+      head.append(t, x);
+      const thumb = document.createElement("div");
+      thumb.className = "wc-thumb";
+      const img = document.createElement("img");
+      img.draggable = false;
+      img.src = icons.get(it.path) || FALLBACK_ICON;
+      thumb.append(img);
+      card.append(head, thumb);
+      card.addEventListener("click", () => {
+        closeMenu();
+        pick(w);
+      });
+      row.append(card);
+    }
+    entries.push({ node: row });
+  } else {
+    for (const w of it.wins) {
+      entries.push({ label: w.title || it.name, current: w.hwnd === foreground, action: () => pick(w) });
+    }
   }
   entries.push("-");
   if (front) {
@@ -314,6 +351,17 @@ function openWindowPicker(el, it) {
   openMenu(entries, r.left + r.width / 2);
   $menu.classList.add("picker");
   pickerKey = it.key;
+  if (config.window_previews) setTimeout(placeThumbs, 200); // après l'animation d'ouverture
+}
+
+// Les aperçus sont dessinés par Windows par-dessus le dock, dans chaque cadre.
+function placeThumbs() {
+  if (!menuOpen || !$menu.classList.contains("picker")) return;
+  const slots = [...$menu.querySelectorAll(".win-card")].map((c) => {
+    const r = c.querySelector(".wc-thumb").getBoundingClientRect();
+    return { hwnd: Number(c.dataset.hwnd), rect: { x: r.left + 4, y: r.top + 4, width: r.width - 8, height: r.height - 8 } };
+  });
+  if (slots.length) invoke("show_thumbs", { slots }).catch(console.error);
 }
 
 function forgetLaunch(it) {
@@ -825,6 +873,8 @@ function openMenu(entries, anchorX, anchorY) {
   for (const e of entries) {
     if (e === "-") {
       $menu.append(document.createElement("hr"));
+    } else if (e.node) {
+      $menu.append(e.node);
     } else if (e.title) {
       const t = document.createElement("div");
       t.className = "title";
@@ -860,6 +910,7 @@ function openMenu(entries, anchorX, anchorY) {
 }
 
 function closeMenu() {
+  if ($menu.querySelector(".win-card")) invoke("show_thumbs", { slots: [] }).catch(() => {});
   menuOpen = false;
   document.body.classList.remove("menu-open");
   $menu.hidden = true;

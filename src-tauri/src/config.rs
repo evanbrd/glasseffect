@@ -54,6 +54,8 @@ pub struct Config {
     pub spotify_glass_fixed: bool,
     /// Écran du dock (nom Windows de l'écran) ; vide = écran principal.
     pub monitor: String,
+    /// Clic sur une app à plusieurs fenêtres : aperçus des fenêtres (sinon une liste).
+    pub window_previews: bool,
     /// Apps favorites du menu des apps (identifiants de lancement).
     pub favorites: Vec<String>,
     /// Le premier lancement (accueil) est passé.
@@ -79,6 +81,7 @@ impl Default for Config {
             spotify_glass_fixed: true,
             favorites: Vec::new(),
             monitor: String::new(),
+            window_previews: true,
             welcomed: false,
         }
     }
